@@ -1,0 +1,25 @@
+# Proprietary or user-supplied Android game packages
+*.apk
+*.aab
+*.xapk
+*.apks
+*.obb
+
+# Local APK inspection output and extracted package data
+*.apk.json
+*.apk.report.json
+apk-analysis/
+android-dump/
+
+# Nintendo Switch build output
+*.nro
+*.nsp
+*.elf
+*.map
+/build/
+/out/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/

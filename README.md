@@ -1,30 +1,51 @@
-# Last Day on Earth — Switch port workspace
+# LDoE Horizon Port
 
-Private workspace for evaluating a **lawful** Nintendo Switch port. This repository is not a working game port or launcher yet.
+> Feasibility and porting workspace for running a user-supplied, official Android build of **Last Day on Earth: Survival** as a Nintendo Switch homebrew application.
 
-## Important: APK is not an NRO
+**Status:** discovery / APK inspection. **There is no playable NRO release yet.**
 
-An Android APK cannot be converted into a Nintendo Switch NRO by renaming it or running a file-conversion step. APKs contain Android application code and dependencies; an NRO is a Switch homebrew executable built for the Switch platform. A playable port requires platform-compatible source code, an appropriate legal SDK/toolchain, replacement or porting of Android-specific services, and authorization to use the game's code and assets.
+[![CI](https://github.com/Dimasick-git/ldoe-switch-port/actions/workflows/ci.yml/badge.svg)](https://github.com/Dimasick-git/ldoe-switch-port/actions/workflows/ci.yml)
 
-Do not upload APKs, extracted proprietary assets, signing keys, or credentials here unless you have the rights and a clear legal basis to do so. Keeping this repository private does not grant those rights.
+## Project scope
 
-## What is needed before implementation
+This is a game-specific Android-native wrapper investigation for **Switch 1 / Horizon**. It is not an Android emulator or universal APK-to-NRO converter. A successful port would need to run compatible Android ARM64 components behind a game-specific Horizon compatibility layer and be tested on real Switch hardware.
 
-- Written permission or other clear authorization from the game's rights holder to create and distribute a Switch port.
-- Source code that may legally be ported, or an authorized source release from the rights holder. An APK alone is not sufficient.
-- A Switch development environment and build tools that you are licensed to use.
-- A platform-port plan for rendering, input, networking, storage, account services, and game updates.
-- A clean-room, reproducible build pipeline that compiles authorized source into an NRO; it must not claim that an APK has been converted.
+The official [KEFIR game page](https://kefirgames.com/games/last-day-on-earth) links to the APK download and update notes. The APK download is being acquired from the official endpoint and will be inventoried before any game-specific implementation is claimed.
 
-## Intended automation (once authorized source exists)
+## Repository layout
 
-1. Validate the source revision and required build configuration.
-2. Build using an authorized Switch toolchain in a protected CI environment.
-3. Run available checks and fail if required source or toolchain inputs are missing.
-4. Publish an NRO artifact only after a successful build and explicit review.
+```text
+docs/                     feasibility, architecture, roadmap, release policy
+tools/                    read-only APK inspection utility
+tests/                    offline tests for the inspection utility
+.github/workflows/        source checks (not a fake NRO release job)
+Makefile                  local test, check and inspect commands
+```
 
-No APK-to-NRO workflow is provided because it would create a mislabeled, nonfunctional artifact rather than a port.
+## Inspect an APK
 
-## Current status
+The inspector reports archive metadata, Android ABIs, native `.so` libraries, and engine-related markers. It does not modify, extract, execute, decompile, or upload the APK.
 
-The project is in feasibility assessment only. See [docs/feasibility.md](docs/feasibility.md) for the evidence, first APK inspection milestone, and release gate. There is no playable NRO release yet.
+```bash
+python3 tools/inspect_apk.py /path/to/official-build.apk
+python3 tools/inspect_apk.py /path/to/official-build.apk --json report.json
+python3 tools/inspect_apk.py /path/to/official-build.apk --verify-crc
+```
+
+The CRC option reads all archive members and may take a while for a multi-gigabyte package. Package and version metadata are included when Android SDK tools (`apkanalyzer` or `aapt`) are installed.
+
+Run local checks with:
+
+```bash
+make check
+```
+
+## Handling game files
+
+Use only a copy you are authorized to use. APKs, extracted assets, and account data are excluded by `.gitignore`; do not commit them. A private repository does not grant redistribution rights.
+
+## Release gate
+
+A release is not ready merely because code compiles. It must identify the exact supported APK version, build reproducibly, boot on Switch 1 outside applet mode, pass a documented playability test, and state unsupported features. A new APK may require wrapper changes and fresh hardware testing; automatic download alone cannot guarantee compatibility.
+
+Start with the [feasibility assessment](docs/feasibility.md), [architecture](docs/architecture.md), [roadmap](docs/roadmap.md), and [release policy](docs/release-policy.md).

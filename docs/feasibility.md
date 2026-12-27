@@ -12,30 +12,24 @@ A second example, `tsto-nx`, documents a custom Horizon layer for a particular g
 
 Reference: https://github.com/neverlless/tsto-nx
 
-## LDoE facts confirmed so far
+## LDoE facts and APK acquisition
 
-The official Google Play listing identifies the app as **Last Day on Earth: Survival**, developer **KEFIR!**, package ID `zombie.survival.craft.z`, and says a stable internet connection is required. The listing page is metadata and does not provide the raw APK binary for this project to inspect.
+The official KEFIR [game page](https://kefirgames.com/games/last-day-on-earth) provides a **Download APK** link and release notes. The link resolves to the official `last-day-client.kefirgames.com` host and serves an Android package directly. At the time checked, the server reported `application/vnd.android.package-archive`, `1,253,355,494` bytes, and `Last-Modified: 2026-12-16`. The file is being downloaded to the analysis workspace, not committed to Git.
 
-Reference: https://play.google.com/store/apps/details?id=zombie.survival.craft.z
+The official [Google Play listing](https://play.google.com/store/apps/details?id=zombie.survival.craft.z) identifies package ID `zombie.survival.craft.z` and says a stable internet connection is required. The target is confirmed as **Switch 1 with homebrew**.
 
-## First milestone: inspect one user-provided APK
+## First milestone: inspect the official APK
 
-Before writing an app-specific loader or claiming compatibility, inspect a single APK the user is authorized to use and record:
+After the download completes, verify exact file size and SHA-256, then run `tools/inspect_apk.py` read-only. Record the package/version metadata where available, Android ABIs, native libraries, and engine markers. Establish the engine from actual package contents rather than assuming Unity or another runtime.
 
-- version name/code and package metadata;
-- available ABIs and whether ARM64 native libraries are present;
-- native library names and sizes, without modifying them;
-- whether the app uses Unity/IL2CPP or a different engine (to be established from actual package contents, not presumed);
-- required Android/JNI interfaces and API assumptions;
-- network/service dependencies and whether the target build can authenticate and play on its real services;
-- target console model, firmware/homebrew environment, and memory requirements.
+## Compatibility factors
 
-This is a feasibility check only. An ARM64 `.so` being present does not prove it can run on Horizon. Graphics, input, Android/Bionic/JNI APIs, permissions, storage, network, anti-tamper/DRM and updates can all require separate engineering. No bypass of access controls or game-service protections is part of this plan.
+An ARM64 `.so` being present does not prove it can run on Horizon. The next assessment must establish the Android/JNI and Bionic APIs used, graphics and input paths, storage, network/login requirements, service dependencies, memory use, and any compatibility or integrity checks. No bypass of access controls or game-service protections is part of this plan.
 
 ## Release gate
 
 Do not publish an NRO release until a game-specific implementation builds, boots on real hardware, passes a documented playability smoke test, and clearly records its supported APK version. When a new APK changes incompatible native code or interfaces, the wrapper must be updated and retested; CI alone cannot guarantee compatibility.
 
-## Next required input
+## Current blocker
 
-Provide one legally obtained APK for a specific version (or a lawful package dump you can share), plus the target (Switch 1 or Switch 2) and homebrew environment. Do not commit proprietary APKs, signing keys, account tokens, or personal data to this repository. Until that input is available, a game-specific NRO implementation and release cannot be built or validated.
+No additional user input is needed for the first inventory step: official APK acquisition is in progress and the target is known. The APK must finish downloading and pass archive integrity checks before the game-specific compatibility assessment can start. Do not commit APKs, extracted proprietary assets, account tokens, or signing keys to this repository. A game-specific NRO implementation and playable release do not exist yet.
