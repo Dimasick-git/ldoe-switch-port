@@ -16,8 +16,9 @@ android-dump/
 *.nsp
 *.elf
 *.map
-/build/
-/out/
+*.nacp
+build/
+out/
 
 # Python
 __pycache__/
