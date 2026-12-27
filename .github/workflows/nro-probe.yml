@@ -1,0 +1,30 @@
+name: Build Switch NRO probe
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'switch/probe/**'
+      - '.github/workflows/nro-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-probe:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64:latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Build diagnostic NRO
+        run: make -C switch/probe
+      - name: Upload diagnostic NRO (not a game release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ldoe-switch-probe-${{ github.run_id }}
+          path: switch/probe/ldoe-switch-probe.nro
+          if-no-files-found: error
+          retention-days: 14

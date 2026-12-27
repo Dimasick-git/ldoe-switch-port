@@ -16,16 +16,17 @@ Game-specific Switch NRO wrapper ── Horizon/libnx input, storage, audio, gra
       official game services over network (if compatible)
 ```
 
-This is an investigation diagram, not an implementation claim. The exact engine and native ABI of the downloaded package are not yet confirmed. No Android API compatibility layer, loader, graphics bridge, or game service integration is implemented in this repository today.
+The current APK is confirmed as Unity IL2CPP for Android ARM64. This diagram remains the intended target, not the current implementation. `switch/probe` only tests NRO boot and controller input; no Android ABI loader, JNI/Bionic layer, Unity graphics bridge, or game-service integration exists yet.
 
 ## Stages
 
-1. **Acquire and identify one official build.** Follow the KEFIR APK link, verify archive size/hash, record package/version/ABI, and keep the binary outside Git.
-2. **Read-only inventory.** Use `tools/inspect_apk.py` to list ZIP members, native libraries, ABIs, and engine markers. Confirm metadata with Android SDK tools if available.
-3. **Compatibility assessment.** Determine which native/runtime APIs the game actually needs and whether Horizon equivalents or legal shims are feasible. Identify network, login, and anti-tamper constraints without bypassing them.
-4. **Minimal boot experiment.** Only after the static assessment: build an isolated, version-pinned prototype for Switch 1 and test on real hardware.
-5. **Playable vertical slice.** Validate display, touch/controller input, audio, saves, and official online services as applicable.
-6. **Release automation.** Add an NRO build/release workflow only when the source builds deterministically and hardware smoke tests exist. A new APK triggers a compatibility review; it does not automatically imply wrapper compatibility.
+1. **Acquire and identify one official build — complete.** The current pinned analysis target is KEFIR package `1.55.2` / version code `5000024`. Keep the APK outside Git.
+2. **Read-only inventory — complete.** The APK is Unity IL2CPP and includes Android graphics/media dependencies; see [APK analysis](apk-analysis.md).
+3. **Compatibility assessment — active.** Inventory required ELF imports, relocations, JNI entry points, Unity graphics calls, and online requirements. Evaluate which interfaces can be implemented on Horizon without bypassing game controls or services.
+4. **NRO boot probe — source added.** `switch/probe` builds a diagnostic app through the devkitPro `devkita64` container. It only tests homebrew launch and controller input; real-console verification is still required.
+5. **Android/Unity compatibility prototype — not started.** Do not load the game library until its dependencies and initialization contract are mapped.
+6. **Playable vertical slice — not started.** Validate display, controller input, audio, saves, and official online services on hardware.
+7. **Playable release — not started.** Add release automation only after a reproducible game-specific build and hardware smoke tests. APK updates trigger compatibility review; they do not imply wrapper compatibility.
 
 ## Security / scope
 

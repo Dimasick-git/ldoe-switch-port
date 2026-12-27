@@ -19,11 +19,12 @@
 - Estimate a minimal prototype and document blockers before coding an app-specific loader.
 - ARM64 ABI match is necessary but not proof that the Android engine can run on Horizon.
 
-## Phase 3 — prototype (not started)
+## Phase 3 — diagnostic NRO probe (source added; build and hardware test pending)
 
-- Build only against a pinned APK version and the licensed Switch homebrew toolchain.
-- Produce diagnostic NRO builds only for controlled testing; no public release yet.
-- Test boot and crash/log paths on Switch 1 hardware.
+- `switch/probe` contains a libnx NRO that reports the pinned APK version and checks the standard controller input loop.
+- GitHub Actions builds it in the official devkitPro `devkita64` container and uploads a short-lived artifact.
+- This probe does not inspect, load, or launch the APK; it is not a game port or release.
+- Test the NRO on Switch 1 hardware before beginning an Android library loader.
 
 ## Phase 4 — playable release (not started)
 
@@ -35,4 +36,4 @@ A versioned release requires all of the following:
 - no private keys, user credentials, or game binaries embedded in CI logs/artifacts;
 - release notes describing known limitations and compatibility of later APK updates.
 
-**Current release status: none.** No NRO artifact is available yet.
+**Current release status: none.** No playable NRO exists. A diagnostic NRO artifact may be produced for boot/input testing only.
