@@ -31,17 +31,23 @@ The package contains `libunity.so`, `libil2cpp.so`, `assets/bin/Data/`, and `ass
 
 `readelf -d` reports that the ARM64 Unity library depends on Android libraries including `libandroid.so`, `libEGL.so`, `libmediandk.so`, `liblog.so`, `libz.so`, `libm.so`, `libdl.so`, and `libc.so`. `libil2cpp.so` directly needs `liblog.so`, `libm.so`, `libdl.so`, and `libc.so`. This is a native-ABI dependency inventory, not a complete list of APIs used at runtime.
 
+## ARM64 dynamic imports and relocations
+
+The read-only `tools/analyze_native_deps.py` scan of the 27 `arm64-v8a` libraries found **895 unique undefined dynamic symbol names** and **1,231,495 relocation entries** (`.rela.dyn`: 1,224,788; `.rela.plt`: 6,707). Unique undefined imports include 417 names in `libunity.so`, 284 in `libil2cpp.so`, and 12 in `libmain.so`. Unity directly needs `libEGL.so`, `libandroid.so`, `libmediandk.so`, `libmain.so`, and standard Android libraries; `libil2cpp.so` directly needs the Android-flavored `libc.so`, `libdl.so`, `liblog.so`, and `libm.so`.
+
+The import set contains Android native asset/window/looper/sensor APIs, EGL entry points, 50 media-related symbol names, and socket/DNS calls. `libmain.so` imports `dlopen`, `dlsym`, and related functions, so ELF undefined imports alone cannot enumerate all runtime APIs. These measurements are static symbol-table facts; a successful relocation would still not provide Android semantics or prove the engine can initialize on Horizon.
+
 ## Engineering implication
 
 The app is not a single portable ARM64 library. It is a large Unity IL2CPP application with substantial engine and game binaries, Android graphics/media dependencies, DEX/JNI-side integration, assets, and an online-service requirement. The matching ARM64 ABI is encouraging but **does not establish Horizon compatibility**. A playable Switch NRO would need a game-specific native/JNI/Bionic integration, graphics and input adaptation, storage/network handling, and testing against KEFIR's live services. An offline-server approach for an unrelated title would not satisfy the official listing's online requirement.
 
-This report does not decompile code, patch the APK, or claim that those services can be run on Switch. It establishes the next prototype boundary only. **No LDoE wrapper source, NRO build target, or playable release exists yet.**
+This report does not decompile code, patch the APK, or claim that those services can be run on Switch. The separate NRO diagnostic probe has been confirmed to boot on hardware, but it is not an LDoE wrapper and does not execute this APK. A playable release does not exist.
 
 ## Next checks
 
-1. Teach the inspector and daily workflow to include package version and Android SDK levels in every new APK report.
-2. Inventory required JNI and graphics/media interfaces from the wrapper's observed imports and runtime logs, without bypassing integrity or access controls.
-3. Decide whether an authorized, version-pinned Switch 1 prototype is technically feasible before investing in a full port.
+1. Map APIs resolved dynamically through `dlsym`, JNI lookup strings, and Unity initialization requirements; static imports are incomplete.
+2. Build the next vertical slice around loading and validating the user-supplied APK from `sdmc:/LDOE/.apk`, then implement one small Android API surface without embedding game files in GitHub.
+3. Test the new SD-path diagnostic on the console and record the displayed file size/signature result.
 
 ## References
 

@@ -15,17 +15,18 @@
 
 ## Phase 2 — compatibility decision (in progress)
 
-- Assess the observed Unity IL2CPP runtime, JNI/Bionic, EGL/media, input, storage, networking, and platform dependencies.
+- Static ARM64 ELF inventory completed: 27 libraries, 895 unique undefined imports, and 1,231,495 relocation entries; see [APK analysis](apk-analysis.md).
+- Continue assessing Unity IL2CPP, dynamically resolved JNI/Bionic APIs, EGL/media, input, storage, networking, and platform dependencies.
 - Estimate a minimal game-specific compatibility prototype and document blockers before implementing an app loader.
 - ARM64 ABI match is necessary but not proof that the Android engine can run on Horizon.
 
-## Phase 3 — diagnostic NRO probe (local build passed; hardware test pending)
+## Phase 3 — diagnostic NRO probe (hardware boot confirmed; APK-path check added)
 
-- `switch/probe` builds a libnx diagnostic NRO for the pinned APK version; it reports that game loading is not implemented.
+- `switch/probe` builds a libnx diagnostic NRO for the pinned APK version; user confirmed it starts on Switch hardware.
 - The build ran in the official devkitPro container. The output has the `NRO0` header.
 - Two local builds from different source paths were byte-identical.
-- GitHub Actions builds and uploads the probe as a short-lived artifact; the newest deterministic build will be checked after the local validation commit is pushed.
-- Test boot and controller input on Switch 1 hardware. This probe does not inspect, load, or launch the APK.
+- The probe now checks for an APK at `sdmc:/LDOE/.apk`, prints its size, and checks for a ZIP signature. This is not APK validation or game loading.
+- Verify controller input and the APK-path message on hardware after building version `0.2.0`; separately implement and test Android/Unity compatibility.
 
 ## Phase 4 — playable release (not started)
 

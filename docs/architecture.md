@@ -16,14 +16,14 @@ Game-specific Switch NRO wrapper ── Horizon/libnx input, storage, audio, gra
       official game services over network (if compatible)
 ```
 
-The current APK is confirmed as Unity IL2CPP for Android ARM64. `switch/probe` is a compiled NRO boot/input test only. No Android ABI loader, JNI/Bionic layer, Unity graphics bridge, or game-service integration exists yet.
+The current APK is confirmed as Unity IL2CPP for Android ARM64. The user has confirmed that the diagnostic NRO boots on a Switch. The probe can check for the APK at `sdmc:/LDOE/.apk`, but no Android ABI loader, JNI/Bionic layer, Unity graphics bridge, or game-service integration exists yet.
 
 ## Stages
 
 1. **Acquire and identify one official build — complete.** The analysis target is KEFIR package version `1.55.2` / code `5000024`. Keep the APK outside Git.
 2. **Read-only inventory — complete.** The package contains Unity IL2CPP libraries and Android graphics/media dependencies; see [APK analysis](apk-analysis.md).
-3. **Compatibility assessment — active.** Inventory ELF imports, relocations, JNI entry points, Unity graphics calls, and online requirements. Evaluate which interfaces can be implemented on Horizon without bypassing game controls or services.
-4. **NRO boot probe — locally built.** The libnx probe builds in the official devkitPro container, carries the `NRO0` header, and has produced identical bytes from two different local source paths. It only tests NRO startup and controller input. It has not been tested on a real Switch.
+3. **Compatibility assessment — active.** The ARM64 scan found 27 native libraries, 895 unique undefined imports, and 1,231,495 relocation entries. Continue investigating dynamic JNI lookups and APIs not represented in ELF imports; see [APK analysis](apk-analysis.md).
+4. **NRO boot and SD-path probe — boot confirmed.** The libnx probe builds in the official devkitPro container, carries the `NRO0` header, and has produced identical bytes from different local source paths. The user confirmed hardware startup. Version `0.2.0` checks the configured APK path and ZIP signature only; controller and file-path behavior still need confirmation.
 5. **Android/Unity compatibility prototype — not started.** Do not load the game library until its dependencies and initialization contract are mapped.
 6. **Playable vertical slice — not started.** Validate display, controller input, audio, saves, and official online services on hardware.
 7. **Playable release — not started.** Add release automation only after a reproducible game-specific build and hardware smoke tests. APK updates trigger compatibility review; they do not imply wrapper compatibility.

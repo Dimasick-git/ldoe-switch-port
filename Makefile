@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: test check inspect
+.PHONY: test check inspect analyze-native
 
 test:
 	$(PYTHON) -m unittest discover -s tests -v
@@ -11,6 +11,10 @@ check: test
 inspect:
 	@test -n "$(APK)" || (echo 'Usage: make inspect APK=/path/to/game.apk' >&2; exit 2)
 	$(PYTHON) tools/inspect_apk.py "$(APK)"
+
+analyze-native:
+	@test -n "$(APK)" || (echo 'Usage: make analyze-native APK=/path/to/game.apk' >&2; exit 2)
+	$(PYTHON) tools/analyze_native_deps.py "$(APK)" --abi arm64-v8a
 
 .PHONY: download
 download:

@@ -2,13 +2,13 @@
 
 > Feasibility and porting workspace for running a user-supplied, official Android build of **Last Day on Earth: Survival** as a Nintendo Switch homebrew application.
 
-**Status:** APK inspected; a diagnostic NRO boot/input probe builds locally. It is **not** a playable game port, and Switch hardware testing remains pending.
+**Status:** Diagnostic NRO boot on Switch hardware is confirmed by the user. The probe now checks for the APK at `sdmc:/LDOE/.apk`; it still does **not** launch the game. Android/Unity compatibility remains unimplemented.
 
 [![CI](https://github.com/Dimasick-git/ldoe-switch-port/actions/workflows/ci.yml/badge.svg)](https://github.com/Dimasick-git/ldoe-switch-port/actions/workflows/ci.yml)
 
 ## Project scope
 
-This is a game-specific Android-native wrapper investigation for **Switch 1 / Horizon**. It is not an Android emulator or universal APK-to-NRO converter. The current `switch/probe` target only tests NRO startup and controller input; it does not load the APK or run the game.
+This is a game-specific Android-native wrapper investigation for **Switch 1 / Horizon**. It is not an Android emulator or universal APK-to-NRO converter. The current `switch/probe` target tests NRO startup and checks that an APK-shaped ZIP file is present at the configured SD path; it does not parse the APK, load its libraries, or run the game.
 
 The official [KEFIR game page](https://kefirgames.com/games/last-day-on-earth) links to the APK download and update notes. The current official APK was downloaded and passed archive integrity checks; its Unity IL2CPP and Android dependency inventory is recorded in [the APK analysis](docs/apk-analysis.md).
 
@@ -16,12 +16,12 @@ The official [KEFIR game page](https://kefirgames.com/games/last-day-on-earth) l
 
 ```text
 docs/                     feasibility, architecture, roadmap, automation, porting notes
-tools/                    APK inspector, fingerprint checker, resumable downloader
+tools/                    APK inspector, ELF import scanner, fingerprint checker, downloader
 tests/                    offline tests for project tools
 .github/workflows/        CI, APK watcher, diagnostic NRO build
 switch/probe/             diagnostic libnx NRO; does not load the game
 state/                    last observed official APK metadata
-Makefile                  local test, check, inspect, and download commands
+Makefile                  local test, check, inspect, native analysis, and download commands
 ```
 
 ## Inspect an APK
@@ -32,6 +32,7 @@ The inspector reports archive metadata, Android ABIs, native `.so` libraries, an
 python3 tools/inspect_apk.py /path/to/official-build.apk
 python3 tools/inspect_apk.py /path/to/official-build.apk --json report.json
 python3 tools/inspect_apk.py /path/to/official-build.apk --verify-crc
+make analyze-native APK=/path/to/official-build.apk
 ```
 
 Package and version metadata are included when Android SDK tools (`apkanalyzer` or `aapt`) are installed. See [the current APK analysis](docs/apk-analysis.md).
@@ -42,7 +43,7 @@ The **Watch official APK** workflow checks KEFIR's link daily. On a changed fing
 
 With devkitPro/libnx installed, run `make -C switch/probe`. A container-based build command and Switch test instructions are in [the probe README](switch/probe/README.md).
 
-Run the Python source checks with `make check`.
+Run the Python source checks with `make check`. The native dependency analyzer requires `readelf` or `llvm-readelf`; it streams ARM64 `.so` members to temporary files and never executes them.
 
 ## Handling game files
 
