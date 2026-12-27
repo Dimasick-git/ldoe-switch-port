@@ -16,7 +16,7 @@ The official [KEFIR game page](https://kefirgames.com/games/last-day-on-earth) l
 
 ```text
 docs/                     feasibility, architecture, roadmap, automation, release policy
-tools/                    read-only APK inspector and upstream fingerprint checker
+tools/                    APK inspector, fingerprint checker, resumable downloader
 tests/                    offline tests for project tools
 .github/workflows/        CI checks and automatic APK download/inspection
 state/                    last observed official APK metadata

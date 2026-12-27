@@ -27,7 +27,7 @@ jobs:
         run: python tools/check_official_apk.py --state state/official-apk.json --github-output "$GITHUB_OUTPUT"
       - name: Download new official APK
         if: steps.upstream.outputs.changed == 'true'
-        run: curl --fail --location --retry 3 --connect-timeout 30 --output "$RUNNER_TEMP/ldoe.apk" https://ldoe.onelink.me/yNEY/apk
+        run: python tools/download_official_apk.py --output "$RUNNER_TEMP/ldoe.apk" --workers 8
       - name: Inspect new APK
         if: steps.upstream.outputs.changed == 'true'
         run: python tools/inspect_apk.py "$RUNNER_TEMP/ldoe.apk" --json "$RUNNER_TEMP/ldoe-apk-report.json"
