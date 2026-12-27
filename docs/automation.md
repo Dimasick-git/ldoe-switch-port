@@ -1,7 +1,7 @@
-# Official APK update monitor
+# Official APK update automation
 
-The `Watch official APK` GitHub Actions workflow checks the official KEFIR download link once per day using a one-byte HTTP `Range` request. KEFIR's redirect service rejects `HEAD`, so the range probe follows the official APK redirect and reads only one byte while obtaining the archive's total length, ETag, modification date, and content type. It compares those values with `state/official-apk.json`.
+The `Watch official APK` GitHub Actions workflow runs daily at 06:23 UTC and can also be started manually from **Actions → Watch official APK → Run workflow**. It probes the official KEFIR download link with a one-byte HTTP `Range` request, because the redirect service rejects `HEAD`. That obtains the archive's ETag, total byte count, modification date, content type, and final host without downloading the full APK.
 
-If the fingerprint changes, the workflow opens a GitHub issue requesting compatibility review and records the new fingerprint. The workflow does **not** download the full 1.25 GB APK on every run, commit game files, or build and publish an NRO. A later build pipeline can be added only after a game-specific wrapper exists and is validated; a changed Android binary may not be compatible with the existing wrapper.
+When the fingerprint changes, the workflow immediately downloads the new APK from KEFIR, runs `tools/inspect_apk.py`, and uploads only the JSON inspection report as a 30-day workflow artifact. It records the new fingerprint in `state/official-apk.json`. It does not create GitHub issues, and it never uploads the APK itself to the repository or as an Actions artifact.
 
-You can run it manually from **Actions → Watch official APK → Run workflow**. Scheduled runs are daily at 06:23 UTC. Marketing/tracking query parameters from the redirect are discarded before the destination is recorded.
+**The workflow does not build an NRO yet.** There is no game-specific LDoE wrapper/build target in this repository, so producing an NRO now would be fake. Once that implementation exists and has a working build, the update job can be extended to build a candidate NRO. A changed APK still needs compatibility validation and real Switch 1 testing before a stable release is claimed.

@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  issues: write
 
 concurrency:
   group: official-apk-watch
@@ -26,14 +25,28 @@ jobs:
       - name: Compare official APK metadata
         id: upstream
         run: python tools/check_official_apk.py --state state/official-apk.json --github-output "$GITHUB_OUTPUT"
-      - name: Open compatibility-review issue
+      - name: Download new official APK
         if: steps.upstream.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh issue create
-          --title "Official LDoE APK changed — compatibility review required"
-          --body "The official KEFIR APK endpoint has changed its HTTP fingerprint. Review state/official-apk.json and inspect the new APK before declaring it compatible. This monitor does not build or publish an NRO; the game-specific wrapper and real Switch 1 smoke test are still required. Source: https://kefirgames.com/games/last-day-on-earth"
+        run: curl --fail --location --retry 3 --connect-timeout 30 --output "$RUNNER_TEMP/ldoe.apk" https://ldoe.onelink.me/yNEY/apk
+      - name: Inspect new APK
+        if: steps.upstream.outputs.changed == 'true'
+        run: python tools/inspect_apk.py "$RUNNER_TEMP/ldoe.apk" --json "$RUNNER_TEMP/ldoe-apk-report.json"
+      - name: Upload inspection report (not the game APK)
+        if: steps.upstream.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ldoe-apk-inspection-${{ github.run_id }}
+          path: ${{ runner.temp }}/ldoe-apk-report.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Record that NRO build is not available yet
+        if: steps.upstream.outputs.changed == 'true'
+        run: |
+          {
+            echo '## New official APK detected'
+            echo 'The APK was downloaded and inspected. The report is available as a workflow artifact.'
+            echo 'No NRO was built: the game-specific wrapper has not been implemented yet.'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Persist new fingerprint
         if: steps.upstream.outputs.changed == 'true'
         run: |
