@@ -16,12 +16,12 @@ The official [KEFIR game page](https://kefirgames.com/games/last-day-on-earth) l
 
 ```text
 docs/                     feasibility, architecture, roadmap, automation, porting notes
-tools/                    APK inspector, ELF import scanner, fingerprint checker, downloader
+tools/                    APK inspector, ELF scanner, SD staging, fingerprint checker, downloader
 tests/                    offline tests for project tools
 .github/workflows/        CI, APK watcher, diagnostic NRO build
 switch/probe/             diagnostic libnx NRO; does not load the game
 state/                    last observed official APK metadata
-Makefile                  local test, check, inspect, native analysis, and download commands
+Makefile                  local test, check, inspect, native analysis, SD staging, and download commands
 ```
 
 ## Inspect an APK
@@ -48,6 +48,14 @@ Run the Python source checks with `make check`. The native dependency analyzer r
 ## Handling game files
 
 Use only a copy you are authorized to use. APKs, extracted assets, and account data are excluded by `.gitignore`; do not commit them. A private repository does not grant redistribution rights. The official APK remains separate from the wrapper and will not be included in GitHub releases or build artifacts.
+
+To copy an authorized APK from a PC to a mounted Switch SD card, run the staging helper. It creates `LDOE/.apk`, refuses to overwrite unless requested, and verifies that the copied file's SHA-256 matches the source:
+
+```bash
+python3 tools/stage_apk_to_sd.py --apk /path/to/LastDayOnEarth.apk --sd-root /path/to/mounted/sd
+```
+
+On Windows, for example, use `py -3 tools\stage_apk_to_sd.py --apk "$env:USERPROFILE\Downloads\LastDayOnEarth.apk" --sd-root E:\`. Add `--replace` to update an existing `LDOE/.apk`. Then start the updated diagnostic NRO; it checks the path/ZIP header only and still does not launch Android or Unity.
 
 ## Release gate
 

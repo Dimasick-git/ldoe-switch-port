@@ -24,7 +24,7 @@ This Sandbox build was checked with the official [`devkitpro/devkita64` image](h
 
 ## Put the APK on the SD card and test
 
-Create a folder named `LDOE` at the SD card root and copy the official APK there with the exact filename `.apk`, so the path is `LDOE/.apk` (NRO path: `sdmc:/LDOE/.apk`). This dot-prefixed filename may be hidden in some file managers. Do not put the APK in the Git repository or rename it to an NRO.
+Use `tools/stage_apk_to_sd.py` from a PC where the Switch SD card is mounted. For example: `python3 tools/stage_apk_to_sd.py --apk /path/to/official.apk --sd-root /path/to/sd`. It creates `LDOE/.apk`, verifies the copy by SHA-256, and refuses to overwrite an existing file unless `--replace` is supplied. The target is a dot-prefixed filename and may be hidden in some file managers. Do not put the APK in the Git repository or rename it to an NRO.
 
 Copy `ldoe-switch-probe.nro` to the SD card and start it from the homebrew menu. Confirm that the screen reports the APK as found, shows its byte size, and recognizes the ZIP signature. Press `+` to exit. The probe does not validate the APK's integrity or run the game.
 
