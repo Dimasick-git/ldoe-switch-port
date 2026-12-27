@@ -15,10 +15,11 @@ The official [KEFIR game page](https://kefirgames.com/games/last-day-on-earth) l
 ## Repository layout
 
 ```text
-docs/                     feasibility, architecture, roadmap, release policy
-tools/                    read-only APK inspection utility
-tests/                    offline tests for the inspection utility
-.github/workflows/        source checks (not a fake NRO release job)
+docs/                     feasibility, architecture, roadmap, automation, release policy
+tools/                    read-only APK inspector and upstream fingerprint checker
+tests/                    offline tests for project tools
+.github/workflows/        CI checks and daily official-APK monitor
+state/                    last observed official APK metadata
 Makefile                  local test, check and inspect commands
 ```
 
@@ -34,7 +35,9 @@ python3 tools/inspect_apk.py /path/to/official-build.apk --verify-crc
 
 The CRC option reads all archive members and may take a while for a multi-gigabyte package. Package and version metadata are included when Android SDK tools (`apkanalyzer` or `aapt`) are installed.
 
-Run local checks with:
+The GitHub Actions **Watch official APK** workflow checks the official update link daily and opens a review issue when its fingerprint changes. See [automation details](docs/automation.md).
+
+Run local source checks with:
 
 ```bash
 make check
