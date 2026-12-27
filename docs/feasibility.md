@@ -14,13 +14,13 @@ Reference: https://github.com/neverlless/tsto-nx
 
 ## LDoE facts and APK acquisition
 
-The official KEFIR [game page](https://kefirgames.com/games/last-day-on-earth) provides a **Download APK** link and release notes. The link resolves to the official `last-day-client.kefirgames.com` host and serves an Android package directly. At the time checked, the server reported `application/vnd.android.package-archive`, `1,253,355,494` bytes, and `Last-Modified: 2026-12-16`. The file is being downloaded to the analysis workspace, not committed to Git.
+The official KEFIR [game page](https://kefirgames.com/games/last-day-on-earth) provides a **Download APK** link and release notes. The official package was downloaded to the analysis workspace (not committed), is `1,253,355,494` bytes, passed ZIP CRC validation, and has SHA-256 `700321db587a3fe5e452b4cae728a2f2ce8898e4b4af6ee294dc96ba7736a0c3`. See [the static APK report](apk-analysis.md) for observed engine and dependency evidence.
 
 The official [Google Play listing](https://play.google.com/store/apps/details?id=zombie.survival.craft.z) identifies package ID `zombie.survival.craft.z` and says a stable internet connection is required. The target is confirmed as **Switch 1 with homebrew**.
 
-## First milestone: inspect the official APK
+## First milestone: inspect the official APK (complete)
 
-After the download completes, verify exact file size and SHA-256, then run `tools/inspect_apk.py` read-only. Record the package/version metadata where available, Android ABIs, native libraries, and engine markers. Establish the engine from actual package contents rather than assuming Unity or another runtime.
+The archive inventory confirms Android ABIs `arm64-v8a` and `armeabi-v7a`, Unity IL2CPP markers (`libunity.so`, `libil2cpp.so`, Unity Data and metadata), and Android native library dependencies. The binary manifest reports version `1.55.2` (code `5000024`), minimum SDK 28, and target SDK 36; details are in [the APK report](apk-analysis.md). This establishes the engine from package contents rather than assumption.
 
 ## Compatibility factors
 
@@ -32,4 +32,4 @@ Do not publish an NRO release until a game-specific implementation builds, boots
 
 ## Current blocker
 
-No additional user input is needed for the first inventory step: official APK acquisition is in progress and the target is known. The APK must finish downloading and pass archive integrity checks before the game-specific compatibility assessment can start. Do not commit APKs, extracted proprietary assets, account tokens, or signing keys to this repository. A game-specific NRO implementation and playable release do not exist yet.
+The first inventory is complete. The blocker is now the game-specific compatibility layer: matching ARM64 alone does not resolve Unity's Android JNI, Bionic, EGL/media, input, storage, or online-service dependencies. No wrapper source, NRO implementation, or playable release exists yet. Do not commit APKs, extracted proprietary assets, account tokens, or signing keys to this repository.
