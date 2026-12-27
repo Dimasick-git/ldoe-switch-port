@@ -24,3 +24,7 @@ Do not upload APKs, extracted proprietary assets, signing keys, or credentials h
 4. Publish an NRO artifact only after a successful build and explicit review.
 
 No APK-to-NRO workflow is provided because it would create a mislabeled, nonfunctional artifact rather than a port.
+
+## Current status
+
+The project is in feasibility assessment only. See [docs/feasibility.md](docs/feasibility.md) for the evidence, first APK inspection milestone, and release gate. There is no playable NRO release yet.
