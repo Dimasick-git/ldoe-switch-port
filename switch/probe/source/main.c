@@ -5,11 +5,8 @@
 
 static void inspect_apk_slot(void)
 {
-    Result rc = fsdevMountSdmc();
-    if (R_FAILED(rc)) {
-        printf("SD mount: failed (0x%08X)\n", (unsigned int)rc);
-        return;
-    }
+    /* libnx mounts sdmc during runtime initialization; do not mount it twice. */
+    printf("SD access: using libnx sdmc mount\n");
 
     FILE *apk = fopen(APK_PATH, "rb");
     if (apk == NULL) {
@@ -46,7 +43,7 @@ int main(int argc, char *argv[])
 
     printf("Last Day on Earth - Switch probe\n");
     printf("=================================\n\n");
-    printf("Probe build: 0.2.0\n");
+    printf("Probe build: 0.2.1\n");
     printf("Target APK: 1.55.2 (versionCode 5000024)\n\n");
     inspect_apk_slot();
     printf("\nThis is still a diagnostic shell.\n");

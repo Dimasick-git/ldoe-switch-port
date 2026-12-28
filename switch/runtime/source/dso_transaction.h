@@ -1,0 +1,97 @@
+#ifndef LDOE_DSO_TRANSACTION_H
+#define LDOE_DSO_TRANSACTION_H
+
+#include <stddef.h>
+#include "dso_plan.h"
+#include "so_util.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define LDOE_DSO_TX_MAX_MODULES LDOE_DSO_PLAN_MAX_MODULES
+#define LDOE_DSO_TX_MISSING_NAME_MAX 128
+
+typedef enum LdoeDsoTransactionState {
+  LDOE_DSO_TX_STATE_EMPTY = 0,
+  LDOE_DSO_TX_STATE_LOADING,
+  LDOE_DSO_TX_STATE_PLANNING,
+  LDOE_DSO_TX_STATE_RELOCATING,
+  LDOE_DSO_TX_STATE_RESOLVING,
+  /* Symbol resolution only; constructors and JNI are still not run. */
+  LDOE_DSO_TX_STATE_NAME_RESOLVED_ONLY,
+  LDOE_DSO_TX_STATE_ROLLBACK_FAILED
+} LdoeDsoTransactionState;
+
+typedef enum LdoeDsoTransactionResult {
+  LDOE_DSO_TX_OK = 0,
+  LDOE_DSO_TX_E_ARGUMENT = -1,
+  LDOE_DSO_TX_E_STATE = -2,
+  LDOE_DSO_TX_E_PREFLIGHT = -3,
+  LDOE_DSO_TX_E_BUDGET = -4,
+  LDOE_DSO_TX_E_ALLOC = -5,
+  LDOE_DSO_TX_E_LOAD = -6,
+  LDOE_DSO_TX_E_PLAN = -7,
+  LDOE_DSO_TX_E_DEPENDENCY = -8,
+  LDOE_DSO_TX_E_RELOCATE = -9,
+  LDOE_DSO_TX_E_RESOLVE = -10,
+  LDOE_DSO_TX_E_UNRESOLVED = -11,
+  LDOE_DSO_TX_E_ROLLBACK = -12
+} LdoeDsoTransactionResult;
+
+typedef struct LdoeDsoTransaction {
+  so_module modules[LDOE_DSO_TX_MAX_MODULES];
+  void *load_buffers[LDOE_DSO_TX_MAX_MODULES];
+  size_t order[LDOE_DSO_TX_MAX_MODULES];
+  size_t count;
+  size_t loaded_count;
+  LdoeDsoTransactionState state;
+} LdoeDsoTransaction;
+
+typedef struct LdoeDsoTransactionReport {
+  size_t estimated_bytes; /* PT_LOAD + ELF images + module descriptors; excludes heap overhead. */
+  size_t unresolved_imports;
+  size_t failed_index;    /* SIZE_MAX if failure is not tied to a particular module. */
+  int planner_error;
+  int completed_name_resolution;
+  char missing_soname[LDOE_DSO_TX_MISSING_NAME_MAX];
+} LdoeDsoTransactionReport;
+
+void ldoe_dso_transaction_init(LdoeDsoTransaction *tx);
+
+/*
+ * Load all files into a dependency-checked transaction, relocate, then resolve
+ * imports using exact GNU versions where required. Paths and sonames correspond
+ * index-for-index. `memory_budget`
+ * is a conservative preflight of page-rounded PT_LOAD regions + retained ELF
+ * images + module descriptors; it does not include all process/heap overhead.
+ * Every DT_NEEDED outside the supplied set must be approved by a provider that
+ * actually backs that SONAME. On any failure, reverse rollback is attempted.
+ *
+ * Success is deliberately NAME_RESOLVED_ONLY. This function never finalizes
+ * executable mappings, calls .init_array, or invokes JNI_OnLoad. Success is not
+ * launch/gameplay evidence.
+ */
+int ldoe_dso_transaction_load(
+    LdoeDsoTransaction *tx,
+    const char *const paths[],
+    const char *const sonames[],
+    size_t module_count,
+    size_t memory_budget_bytes,
+    DynLibFunction *imports,
+    int import_count,
+    const DynLibVersionFunction *versioned_imports,
+    size_t versioned_import_count,
+    LdoeDsoPlatformProviderFn platform_provider,
+    void *provider_userdata,
+    LdoeDsoTransactionReport *report);
+
+/* Reverse-unload every module. If an SVC unmap/close fails, state is retained
+ * for a later retry and the corresponding load buffer is not freed. */
+int ldoe_dso_transaction_rollback(LdoeDsoTransaction *tx);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

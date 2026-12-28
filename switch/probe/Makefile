@@ -15,7 +15,7 @@ INCLUDES :=
 NO_ICON := 1
 APP_TITLE := LDoE compatibility probe
 APP_AUTHOR := LDoE Switch Port
-APP_VERSION := 0.2.0
+APP_VERSION := 0.2.1
 
 ARCH := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS := -Wall -O2 -ffunction-sections $(ARCH) $(DEFINES)

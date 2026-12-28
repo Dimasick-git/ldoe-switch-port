@@ -22,6 +22,19 @@ UNDEFINED_RE = re.compile(
 RELOCATION_SECTION_RE = re.compile(
     r"^Relocation section '([^']+)' .* contains (\d+) entr(?:y|ies):", re.MULTILINE
 )
+VERSION_NEED_SECTION_RE = re.compile(r"^Version needs section .* contains \d+ entr(?:y|ies):\s*$")
+VERSION_SECTION_HEADER_RE = re.compile(r"^Version (?:needs|definition|symbols) section ")
+VERSION_NEED_FILE_RE = re.compile(
+    r"^\s*(?:0x)?[0-9a-fA-F]+:\s+Version:\s+\d+\s+File:\s+(\S+)\s+Cnt:\s+(\d+)\s*$"
+)
+VERSION_NEED_NAME_RE = re.compile(
+    r"^\s*(?:0x)?[0-9a-fA-F]+:\s+Name:\s+(\S+)\s+Flags:\s+(\S+)\s+Version:\s+(\d+)\s*$"
+)
+VERSIONED_UNDEFINED_RE = re.compile(
+    r"^[ \t]*\d+:[ \t]+\S+[ \t]+\d+[ \t]+\S+[ \t]+\S+[ \t]+\S+"
+    r"[ \t]+UND[ \t]+([^@\s]+)@([^@\s]+)[ \t]+\((\d+)\)",
+    re.MULTILINE,
+)
 
 SYMBOL_GROUPS: dict[str, re.Pattern[str]] = {
     "jni": re.compile(r"^(?:Java_|JNI_OnLoad$|JNI_)"),
@@ -46,8 +59,59 @@ def parse_readelf(text: str) -> dict[str, Any]:
         section: int(count)
         for section, count in RELOCATION_SECTION_RE.findall(text)
     }
+    version_index_map: dict[int, tuple[str, str, str]] = {}
+    version_needs: dict[str, dict[tuple[str, int], str]] = defaultdict(dict)
+    in_version_needs = False
+    current_library: str | None = None
+    for line in text.splitlines():
+        if VERSION_NEED_SECTION_RE.match(line):
+            in_version_needs = True
+            current_library = None
+            continue
+        if VERSION_SECTION_HEADER_RE.match(line):
+            in_version_needs = False
+            current_library = None
+            continue
+        if not in_version_needs:
+            continue
+        file_match = VERSION_NEED_FILE_RE.match(line)
+        if file_match:
+            current_library = file_match.group(1)
+            continue
+        name_match = VERSION_NEED_NAME_RE.match(line)
+        if name_match and current_library:
+            version_name, flags, index_text = name_match.groups()
+            version_index = int(index_text)
+            version_index_map[version_index] = (current_library, version_name, flags)
+            version_needs[current_library][(version_name, version_index)] = flags
+
+    versioned_undefined_symbols = []
+    for symbol, version_name, index_text in VERSIONED_UNDEFINED_RE.findall(text):
+        version_index = int(index_text)
+        requirement = version_index_map.get(version_index)
+        versioned_undefined_symbols.append({
+            "symbol": symbol,
+            "version": version_name,
+            "version_index": version_index,
+            "library": requirement[0] if requirement else None,
+        })
+    versioned_undefined_symbols.sort(
+        key=lambda item: (item["symbol"], item["version"], item["library"] or "")
+    )
+    version_requirements = [
+        {
+            "library": library,
+            "versions": [
+                {"name": name, "index": index, "flags": flags}
+                for (name, index), flags in sorted(requirements.items())
+            ],
+        }
+        for library, requirements in sorted(version_needs.items())
+    ]
     return {"needed_libraries": needed, "undefined_symbols": symbols,
-            "relocation_sections": relocations}
+            "relocation_sections": relocations,
+            "version_requirements": version_requirements,
+            "versioned_undefined_symbols": versioned_undefined_symbols}
 
 
 def _symbol_groups(symbols: list[str]) -> dict[str, list[str]]:
@@ -85,7 +149,7 @@ def inspect_native_deps(apk: Path, abi: str = "arm64-v8a", readelf: str | None =
                 with zf.open(member, "r") as source, temp_path.open("wb") as target:
                     shutil.copyfileobj(source, target, length=1024 * 1024)
                 result = subprocess.run(
-                    [tool, "-dW", "-sW", "-rW", str(temp_path)],
+                    [tool, "-dW", "-sW", "-rW", "-V", "-W", str(temp_path)],
                     capture_output=True, text=True, check=False, timeout=120,
                 )
                 if result.returncode:
@@ -104,6 +168,8 @@ def inspect_native_deps(apk: Path, abi: str = "arm64-v8a", readelf: str | None =
                     "needed_libraries": facts["needed_libraries"],
                     "undefined_symbol_count": len(symbols),
                     "undefined_symbols": symbols,
+                    "version_requirements": facts["version_requirements"],
+                    "versioned_undefined_symbols": facts["versioned_undefined_symbols"],
                     "relocation_sections": facts["relocation_sections"],
                 })
 
@@ -120,6 +186,9 @@ def inspect_native_deps(apk: Path, abi: str = "arm64-v8a", readelf: str | None =
         "relocation_entry_counts_by_section": dict(sorted(relocation_totals.items())),
         "unique_undefined_symbol_count": len(unique_symbols),
         "unique_undefined_symbols": unique_symbols,
+        "versioned_undefined_symbol_count": sum(
+            len(library["versioned_undefined_symbols"]) for library in libraries
+        ),
         "symbol_groups": _symbol_groups(unique_symbols),
         "libraries": libraries,
         "limitations": [
