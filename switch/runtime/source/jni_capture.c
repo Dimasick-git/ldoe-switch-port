@@ -11,6 +11,7 @@
 #define JNI_GET_STRING_UTF_LENGTH_SLOT 168u
 #define JNI_GET_STRING_UTF_CHARS_SLOT 169u
 #define JNI_RELEASE_STRING_UTF_CHARS_SLOT 170u
+#define JNI_EXCEPTION_CLEAR_SLOT 17u
 #define JNI_FATAL_ERROR_SLOT 18u
 #define JNI_REGISTER_NATIVES_SLOT 215u
 #define JNI_UNREGISTER_NATIVES_SLOT 216u
@@ -692,6 +693,10 @@ static uint32_t jni_exception_check(void *env) {
     return 0;
 }
 
+static void jni_exception_clear(void *env) {
+    (void)env;
+}
+
 int ldoe_jni_string_init(LdoeJniString *string, const char *ascii) {
     size_t length = 0;
     if (string == NULL)
@@ -790,6 +795,7 @@ int ldoe_jni_capture_init(LdoeJniLogFn log_fn) {
         g_env_table[i] = (void *)g_stub_fns[i];
     g_env_table[4] = (void *)jni_get_version;
     g_env_table[6] = (void *)jni_find_class;
+    g_env_table[JNI_EXCEPTION_CLEAR_SLOT] = (void *)jni_exception_clear;
     g_env_table[JNI_FATAL_ERROR_SLOT] = (void *)jni_fatal_error;
     g_env_table[JNI_GET_STRING_UTF_LENGTH_SLOT] = (void *)jni_get_string_utf_length;
     g_env_table[JNI_GET_STRING_UTF_CHARS_SLOT] = (void *)jni_get_string_utf_chars;

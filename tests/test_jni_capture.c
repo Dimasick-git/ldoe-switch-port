@@ -23,6 +23,7 @@ typedef int32_t (*RegisterNativesFn)(void *env, void *clazz,
                                      const JNINativeMethodCompat *methods,
                                      int32_t count);
 typedef int32_t (*UnregisterNativesFn)(void *env, void *clazz);
+typedef void (*ExceptionClearFn)(void *env);
 
 typedef struct JNIBootstrapProbe {
     size_t registrations;
@@ -197,6 +198,19 @@ static void test_unregister_natives_is_class_scoped(void) {
     assert(ldoe_jni_capture_count() == 0);
 }
 
+static void test_exception_clear_slot_is_callable(void) {
+    void *env;
+    void **env_table;
+    ExceptionClearFn exception_clear;
+
+    assert(ldoe_jni_capture_init(NULL) == 0);
+    env = ldoe_jni_capture_env();
+    env_table = *(void ***)env;
+    exception_clear = (ExceptionClearFn)env_table[17];
+    assert(exception_clear != NULL);
+    exception_clear(env);
+}
+
 static void test_capacity_failure_is_atomic(void) {
     JNINativeMethodCompat *methods;
     JNINativeMethodCompat extra[2];
@@ -243,6 +257,7 @@ int main(void) {
     test_native_loader_registered_method_dispatch();
     test_invalid_class_and_method_leave_capture_unchanged();
     test_unregister_natives_is_class_scoped();
+    test_exception_clear_slot_is_callable();
     test_capacity_failure_is_atomic();
     puts("JNI capture tests passed");
     return 0;

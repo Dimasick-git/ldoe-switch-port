@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include "dso_plan.h"
+#include "jni_capture.h"
 #include "so_util.h"
 
 #ifdef __cplusplus
@@ -25,6 +26,8 @@ typedef enum LdoeDsoTransactionState {
   LDOE_DSO_TX_STATE_EXECUTABLE_READY,
   LDOE_DSO_TX_STATE_INITIALIZING,
   LDOE_DSO_TX_STATE_INITIALIZED,
+  LDOE_DSO_TX_STATE_BOOTSTRAPPING,
+  LDOE_DSO_TX_STATE_NATIVE_LOADER_ACTIVE,
   LDOE_DSO_TX_STATE_ROLLBACK_FAILED
 } LdoeDsoTransactionState;
 
@@ -43,7 +46,10 @@ typedef enum LdoeDsoTransactionResult {
   LDOE_DSO_TX_E_UNRESOLVED = -11,
   LDOE_DSO_TX_E_ROLLBACK = -12,
   LDOE_DSO_TX_E_FINALIZE = -13,
-  LDOE_DSO_TX_E_INITIALIZE = -14
+  LDOE_DSO_TX_E_INITIALIZE = -14,
+  LDOE_DSO_TX_E_JNI_ONLOAD = -15,
+  LDOE_DSO_TX_E_NATIVE_LOAD = -16,
+  LDOE_DSO_TX_E_NATIVE_UNLOAD = -17
 } LdoeDsoTransactionResult;
 
 typedef struct LdoeDsoTransaction {
@@ -53,6 +59,7 @@ typedef struct LdoeDsoTransaction {
   size_t count;
   size_t loaded_count;
   size_t initialized_count;
+  int native_loader_active;
   int order_valid;
   LdoeDsoTransactionState state;
 } LdoeDsoTransaction;
@@ -65,6 +72,8 @@ typedef struct LdoeDsoTransactionReport {
   int completed_name_resolution;
   int completed_executable_mapping;
   int completed_initialization;
+  int completed_jni_onload;
+  int completed_native_loader_load;
   char missing_soname[LDOE_DSO_TX_MISSING_NAME_MAX];
 } LdoeDsoTransactionReport;
 
@@ -108,6 +117,18 @@ int ldoe_dso_transaction_finalize(
 int ldoe_dso_transaction_initialize(
     LdoeDsoTransaction *tx,
     LdoeDsoTransactionReport *report);
+
+/* Explicitly call libmain.so::JNI_OnLoad, then captured NativeLoader.load.
+ * This executes APK code and must only be used after validating ABI/platform
+ * prerequisites. Success means native loading returned true, not gameplay. */
+int ldoe_dso_transaction_bootstrap_native_loader(
+    LdoeDsoTransaction *tx,
+    const char *library_directory,
+    LdoeJniLogFn log_fn,
+    LdoeDsoTransactionReport *report);
+
+/* Invoke captured NativeLoader.unload before reverse transaction rollback. */
+int ldoe_dso_transaction_stop_native_loader(LdoeDsoTransaction *tx);
 
 /* Run .fini_array for initialized modules in reverse dependency order, then
  * reverse-unload every module. Call JNI_OnUnload first when applicable. If an

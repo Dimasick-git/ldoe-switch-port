@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 
 #include "dso_plan.h"
+#include "jni_capture.h"
 
 static int add_size(size_t a, size_t b, size_t *out) {
   if (a > SIZE_MAX - b) return 0;
@@ -16,6 +17,7 @@ static int add_size(size_t a, size_t b, size_t *out) {
 
 static int rollback_loaded(LdoeDsoTransaction *tx) {
   if (!tx) return LDOE_DSO_TX_E_ARGUMENT;
+  if (tx->native_loader_active) return LDOE_DSO_TX_E_STATE;
   while (tx->initialized_count > 0) {
     const size_t position = tx->initialized_count - 1;
     const size_t i = tx->order[position];
@@ -49,7 +51,17 @@ void ldoe_dso_transaction_init(LdoeDsoTransaction *tx) {
 
 int ldoe_dso_transaction_rollback(LdoeDsoTransaction *tx) {
   if (!tx) return LDOE_DSO_TX_E_ARGUMENT;
+  if (tx->native_loader_active) return LDOE_DSO_TX_E_STATE;
   return rollback_loaded(tx);
+}
+
+static so_module *transaction_find_module(
+    LdoeDsoTransaction *tx, const char *soname) {
+  so_module *module = so_find_module_by_name(soname);
+  if (!module) return NULL;
+  for (size_t i = 0; i < tx->loaded_count; ++i)
+    if (module == &tx->modules[i]) return module;
+  return NULL;
 }
 
 int ldoe_dso_transaction_load(
@@ -264,4 +276,88 @@ int ldoe_dso_transaction_initialize(
   if (report)
     report->completed_initialization = 1;
   return LDOE_DSO_TX_OK;
+}
+
+int ldoe_dso_transaction_bootstrap_native_loader(
+    LdoeDsoTransaction *tx,
+    const char *library_directory,
+    LdoeJniLogFn log_fn,
+    LdoeDsoTransactionReport *report) {
+  LdoeJniString path_check;
+  so_module *libmain;
+  uintptr_t on_load;
+  int32_t jni_version;
+  int load_result;
+
+  if (report) {
+    report->failed_index = SIZE_MAX;
+    report->completed_jni_onload = 0;
+    report->completed_native_loader_load = 0;
+  }
+  if (!tx || !library_directory ||
+      ldoe_jni_string_init(&path_check, library_directory) != 0)
+    return LDOE_DSO_TX_E_ARGUMENT;
+  if (tx->state != LDOE_DSO_TX_STATE_INITIALIZED ||
+      !tx->order_valid || tx->loaded_count == 0 ||
+      tx->loaded_count != tx->count ||
+      tx->initialized_count != tx->count)
+    return LDOE_DSO_TX_E_STATE;
+  if (!transaction_find_module(tx, "libmain.so") ||
+      !transaction_find_module(tx, "libunity.so") ||
+      !transaction_find_module(tx, "libil2cpp.so"))
+    return LDOE_DSO_TX_E_DEPENDENCY;
+
+  libmain = transaction_find_module(tx, "libmain.so");
+  on_load = so_try_find_addr_rx(libmain, "JNI_OnLoad");
+  if (!on_load) {
+    if (rollback_loaded(tx) != 0) return LDOE_DSO_TX_E_ROLLBACK;
+    return LDOE_DSO_TX_E_JNI_ONLOAD;
+  }
+  if (ldoe_jni_capture_init(log_fn) != 0) {
+    if (rollback_loaded(tx) != 0) return LDOE_DSO_TX_E_ROLLBACK;
+    return LDOE_DSO_TX_E_JNI_ONLOAD;
+  }
+
+  tx->state = LDOE_DSO_TX_STATE_BOOTSTRAPPING;
+  jni_version = ldoe_jni_capture_call_onload((LdoeJniOnLoadFn)on_load);
+  if (jni_version != LDOE_JNI_VERSION_1_4 &&
+      jni_version != LDOE_JNI_VERSION_1_6) {
+    if (rollback_loaded(tx) != 0) return LDOE_DSO_TX_E_ROLLBACK;
+    return LDOE_DSO_TX_E_JNI_ONLOAD;
+  }
+  if (report) report->completed_jni_onload = 1;
+
+  load_result = ldoe_jni_capture_call_native_loader_load(library_directory);
+  if (load_result < 0) {
+    if (rollback_loaded(tx) != 0) return LDOE_DSO_TX_E_ROLLBACK;
+    return LDOE_DSO_TX_E_NATIVE_LOAD;
+  }
+  if (load_result == 1) {
+    tx->native_loader_active = 1;
+    tx->state = LDOE_DSO_TX_STATE_NATIVE_LOADER_ACTIVE;
+    if (report) report->completed_native_loader_load = 1;
+    return LDOE_DSO_TX_OK;
+  }
+
+  /* A false return may follow partial Unity/IL2CPP loading; never unmap until
+   * NativeLoader.unload confirms that those JNI_OnLoad handles were released. */
+  tx->native_loader_active = 1;
+  tx->state = LDOE_DSO_TX_STATE_NATIVE_LOADER_ACTIVE;
+  if (ldoe_jni_capture_call_native_loader_unload() != 1)
+    return LDOE_DSO_TX_E_NATIVE_UNLOAD;
+  tx->native_loader_active = 0;
+  if (rollback_loaded(tx) != 0)
+    return LDOE_DSO_TX_E_ROLLBACK;
+  return LDOE_DSO_TX_E_NATIVE_LOAD;
+}
+
+int ldoe_dso_transaction_stop_native_loader(LdoeDsoTransaction *tx) {
+  if (!tx) return LDOE_DSO_TX_E_ARGUMENT;
+  if (tx->state != LDOE_DSO_TX_STATE_NATIVE_LOADER_ACTIVE ||
+      !tx->native_loader_active)
+    return LDOE_DSO_TX_E_STATE;
+  if (ldoe_jni_capture_call_native_loader_unload() != 1)
+    return LDOE_DSO_TX_E_NATIVE_UNLOAD;
+  tx->native_loader_active = 0;
+  return rollback_loaded(tx) == 0 ? LDOE_DSO_TX_OK : LDOE_DSO_TX_E_ROLLBACK;
 }
