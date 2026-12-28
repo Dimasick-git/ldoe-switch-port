@@ -102,6 +102,8 @@ int so_for_each_needed(so_module *mod,
                        void *userdata);
 /* Returns -1 if the temporary ELF metadata is unavailable, else 0. */
 int so_execute_init_array(so_module *mod);
+/* Executes .fini_array in reverse entry order; requires retained ELF metadata. */
+int so_execute_fini_array(so_module *mod);
 uintptr_t so_find_addr(so_module *mod, const char *symbol);
 uintptr_t so_find_addr_rx(so_module *mod, const char *symbol);
 // returns 0 instead of aborting when the symbol is missing

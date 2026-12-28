@@ -7,6 +7,9 @@
 /* JNI 1.6 JNIEnv slots through GetObjectRefType (slot 232). */
 #define JNI_ENV_SLOTS 233u
 #define JNI_VM_SLOTS 8u
+#define JNI_GET_STRING_UTF_LENGTH_SLOT 168u
+#define JNI_GET_STRING_UTF_CHARS_SLOT 169u
+#define JNI_RELEASE_STRING_UTF_CHARS_SLOT 170u
 #define JNI_REGISTER_NATIVES_SLOT 215u
 #define JNI_GET_JAVA_VM_SLOT 219u
 #define JNI_EXCEPTION_CHECK_SLOT 228u
@@ -583,6 +586,7 @@ static int32_t jni_register_natives(void *env, void *clazz,
     char class_name[LDOE_JNI_CAPTURE_CLASS_CAP] = "<unknown-class>";
     char msg[160];
     size_t i;
+    int class_found = 0;
     (void)env;
     if (count < 0 || (count != 0 && methods == NULL))
         return JNI_EINVAL;
@@ -591,15 +595,29 @@ static int32_t jni_register_natives(void *env, void *clazz,
     for (i = 0; i < g_class_count; ++i) {
         if (clazz == &g_classes[i]) {
             (void)snprintf(class_name, sizeof(class_name), "%s", g_classes[i].name);
+            class_found = 1;
             break;
         }
     }
+    if (!class_found) {
+        unlock_capture();
+        log_message("JNI capture: RegisterNatives received unknown class");
+        return JNI_EINVAL;
+    }
+    if ((size_t)count > LDOE_JNI_CAPTURE_MAX_NATIVES - g_native_count) {
+        unlock_capture();
+        log_message("JNI capture: native method capacity exceeded");
+        return JNI_EINVAL;
+    }
     for (i = 0; i < (size_t)count; ++i) {
-        if (g_native_count == LDOE_JNI_CAPTURE_MAX_NATIVES) {
+        if (methods[i].name == NULL || methods[i].signature == NULL ||
+            methods[i].function == NULL) {
             unlock_capture();
-            log_message("JNI capture: native method capacity exceeded");
+            log_message("JNI capture: RegisterNatives received invalid method");
             return JNI_EINVAL;
         }
+    }
+    for (i = 0; i < (size_t)count; ++i) {
         LdoeJniCapturedNative *dst = &g_natives[g_native_count++];
         (void)snprintf(dst->class_name, sizeof(dst->class_name), "%s", class_name);
         (void)snprintf(dst->name, sizeof(dst->name), "%s",
@@ -626,6 +644,61 @@ static int32_t jni_get_java_vm(void *env, void **vm) {
 static uint32_t jni_exception_check(void *env) {
     (void)env;
     return 0;
+}
+
+int ldoe_jni_string_init(LdoeJniString *string, const char *ascii) {
+    size_t length = 0;
+    if (string == NULL)
+        return -1;
+    memset(string, 0, sizeof(*string));
+    if (ascii == NULL)
+        return -1;
+    while (length < LDOE_JNI_STRING_MAX_UTF8 && ascii[length] != '\0') {
+        if ((unsigned char)ascii[length] > 0x7fu)
+            return -1;
+        ++length;
+    }
+    if (length == LDOE_JNI_STRING_MAX_UTF8)
+        return -1;
+    string->magic = LDOE_JNI_STRING_MAGIC;
+    string->utf8 = ascii;
+    string->length = length;
+    return 0;
+}
+
+static const LdoeJniString *jni_get_ascii_string(void *string_ref) {
+    const LdoeJniString *string = (const LdoeJniString *)string_ref;
+    if (string == NULL || string->magic != LDOE_JNI_STRING_MAGIC ||
+        string->utf8 == NULL || string->length >= LDOE_JNI_STRING_MAX_UTF8)
+        return NULL;
+    for (size_t i = 0; i < string->length; ++i) {
+        if ((unsigned char)string->utf8[i] > 0x7fu || string->utf8[i] == '\0')
+            return NULL;
+    }
+    return string->utf8[string->length] == '\0' ? string : NULL;
+}
+
+static int32_t jni_get_string_utf_length(void *env, void *string_ref) {
+    const LdoeJniString *string = jni_get_ascii_string(string_ref);
+    (void)env;
+    return string != NULL ? (int32_t)string->length : 0;
+}
+
+static const char *jni_get_string_utf_chars(void *env, void *string_ref,
+                                            uint8_t *is_copy) {
+    const LdoeJniString *string = jni_get_ascii_string(string_ref);
+    (void)env;
+    if (is_copy != NULL)
+        *is_copy = 0;
+    return string != NULL ? string->utf8 : NULL;
+}
+
+static void jni_release_string_utf_chars(void *env, void *string_ref,
+                                         const char *chars) {
+    const LdoeJniString *string = jni_get_ascii_string(string_ref);
+    (void)env;
+    if (string == NULL || chars != string->utf8)
+        log_message("JNI capture: invalid ReleaseStringUTFChars arguments");
 }
 
 static int32_t vm_destroy(void *vm) {
@@ -671,6 +744,9 @@ int ldoe_jni_capture_init(LdoeJniLogFn log_fn) {
         g_env_table[i] = (void *)g_stub_fns[i];
     g_env_table[4] = (void *)jni_get_version;
     g_env_table[6] = (void *)jni_find_class;
+    g_env_table[JNI_GET_STRING_UTF_LENGTH_SLOT] = (void *)jni_get_string_utf_length;
+    g_env_table[JNI_GET_STRING_UTF_CHARS_SLOT] = (void *)jni_get_string_utf_chars;
+    g_env_table[JNI_RELEASE_STRING_UTF_CHARS_SLOT] = (void *)jni_release_string_utf_chars;
     g_env_table[JNI_REGISTER_NATIVES_SLOT] = (void *)jni_register_natives;
     g_env_table[JNI_GET_JAVA_VM_SLOT] = (void *)jni_get_java_vm;
     g_env_table[JNI_EXCEPTION_CHECK_SLOT] = (void *)jni_exception_check;
@@ -719,4 +795,54 @@ const LdoeJniCapturedNative *ldoe_jni_capture_at(size_t index) {
     result = index < g_native_count ? &g_natives[index] : NULL;
     unlock_capture();
     return result;
+}
+
+static uintptr_t find_captured_native(const char *class_name,
+                                     const char *method_name,
+                                     const char *signature) {
+    uintptr_t function = 0;
+    lock_capture();
+    for (size_t i = 0; i < g_native_count; ++i) {
+        const LdoeJniCapturedNative *native = &g_natives[i];
+        if (strcmp(native->class_name, class_name) == 0 &&
+            strcmp(native->name, method_name) == 0 &&
+            strcmp(native->signature, signature) == 0) {
+            function = native->function;
+            break;
+        }
+    }
+    unlock_capture();
+    return function;
+}
+
+int ldoe_jni_capture_call_native_loader_load(const char *library_directory) {
+    typedef uint8_t (*NativeLoaderLoadFn)(void *env, void *clazz, void *string_ref);
+    static const char class_name[] = "com/unity3d/player/NativeLoader";
+    static const char method_name[] = "load";
+    static const char signature[] = "(Ljava/lang/String;)Z";
+    LdoeJniString string_ref;
+    const uintptr_t address = find_captured_native(class_name, method_name, signature);
+    void *clazz;
+    if (!g_initialized || address == 0 ||
+        ldoe_jni_string_init(&string_ref, library_directory) != 0)
+        return -1;
+    clazz = jni_find_class(g_env, class_name);
+    if (clazz == NULL)
+        return -1;
+    return ((NativeLoaderLoadFn)address)(g_env, clazz, &string_ref) != 0 ? 1 : 0;
+}
+
+int ldoe_jni_capture_call_native_loader_unload(void) {
+    typedef uint8_t (*NativeLoaderUnloadFn)(void *env, void *clazz);
+    static const char class_name[] = "com/unity3d/player/NativeLoader";
+    static const char method_name[] = "unload";
+    static const char signature[] = "()Z";
+    const uintptr_t address = find_captured_native(class_name, method_name, signature);
+    void *clazz;
+    if (!g_initialized || address == 0)
+        return -1;
+    clazz = jni_find_class(g_env, class_name);
+    if (clazz == NULL)
+        return -1;
+    return ((NativeLoaderUnloadFn)address)(g_env, clazz) != 0 ? 1 : 0;
 }

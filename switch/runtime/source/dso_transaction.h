@@ -20,6 +20,11 @@ typedef enum LdoeDsoTransactionState {
   LDOE_DSO_TX_STATE_RESOLVING,
   /* Symbol resolution only; constructors and JNI are still not run. */
   LDOE_DSO_TX_STATE_NAME_RESOLVED_ONLY,
+  LDOE_DSO_TX_STATE_FINALIZING,
+  /* Executable mappings exist; constructors and JNI are still not run. */
+  LDOE_DSO_TX_STATE_EXECUTABLE_READY,
+  LDOE_DSO_TX_STATE_INITIALIZING,
+  LDOE_DSO_TX_STATE_INITIALIZED,
   LDOE_DSO_TX_STATE_ROLLBACK_FAILED
 } LdoeDsoTransactionState;
 
@@ -36,7 +41,9 @@ typedef enum LdoeDsoTransactionResult {
   LDOE_DSO_TX_E_RELOCATE = -9,
   LDOE_DSO_TX_E_RESOLVE = -10,
   LDOE_DSO_TX_E_UNRESOLVED = -11,
-  LDOE_DSO_TX_E_ROLLBACK = -12
+  LDOE_DSO_TX_E_ROLLBACK = -12,
+  LDOE_DSO_TX_E_FINALIZE = -13,
+  LDOE_DSO_TX_E_INITIALIZE = -14
 } LdoeDsoTransactionResult;
 
 typedef struct LdoeDsoTransaction {
@@ -45,6 +52,8 @@ typedef struct LdoeDsoTransaction {
   size_t order[LDOE_DSO_TX_MAX_MODULES];
   size_t count;
   size_t loaded_count;
+  size_t initialized_count;
+  int order_valid;
   LdoeDsoTransactionState state;
 } LdoeDsoTransaction;
 
@@ -54,6 +63,8 @@ typedef struct LdoeDsoTransactionReport {
   size_t failed_index;    /* SIZE_MAX if failure is not tied to a particular module. */
   int planner_error;
   int completed_name_resolution;
+  int completed_executable_mapping;
+  int completed_initialization;
   char missing_soname[LDOE_DSO_TX_MISSING_NAME_MAX];
 } LdoeDsoTransactionReport;
 
@@ -68,8 +79,8 @@ void ldoe_dso_transaction_init(LdoeDsoTransaction *tx);
  * Every DT_NEEDED outside the supplied set must be approved by a provider that
  * actually backs that SONAME. On any failure, reverse rollback is attempted.
  *
- * Success is deliberately NAME_RESOLVED_ONLY. This function never finalizes
- * executable mappings, calls .init_array, or invokes JNI_OnLoad. Success is not
+ * Success is deliberately NAME_RESOLVED_ONLY. This function does not finalize
+ * executable mappings, call .init_array, or invoke JNI_OnLoad. Success is not
  * launch/gameplay evidence.
  */
 int ldoe_dso_transaction_load(
@@ -86,8 +97,21 @@ int ldoe_dso_transaction_load(
     void *provider_userdata,
     LdoeDsoTransactionReport *report);
 
-/* Reverse-unload every module. If an SVC unmap/close fails, state is retained
- * for a later retry and the corresponding load buffer is not freed. */
+/* Map finalized executable permissions in dependency order. Does not run
+ * constructors or JNI; on failure reverse rollback is attempted. */
+int ldoe_dso_transaction_finalize(
+    LdoeDsoTransaction *tx,
+    LdoeDsoTransactionReport *report);
+
+/* Run .init_array in dependency order. This executes arbitrary DSO code.
+ * Rollback runs .fini_array in reverse order; JNI_OnUnload remains caller-owned. */
+int ldoe_dso_transaction_initialize(
+    LdoeDsoTransaction *tx,
+    LdoeDsoTransactionReport *report);
+
+/* Run .fini_array for initialized modules in reverse dependency order, then
+ * reverse-unload every module. Call JNI_OnUnload first when applicable. If an
+ * SVC unmap/close fails, state is retained for retry and its load buffer stays. */
 int ldoe_dso_transaction_rollback(LdoeDsoTransaction *tx);
 
 #ifdef __cplusplus

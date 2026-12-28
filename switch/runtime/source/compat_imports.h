@@ -9,9 +9,11 @@
  * so_resolve(). Returns 0 on success, -1 for invalid/provider errors, or -2
  * when capacity is insufficient. This deliberately incomplete table includes
  * fail-closed Android image/choreographer symbols and selected Switch-portlibs
- * exports (zlib, glGetString, math, and stdio aliases). The fail-closed NDK
- * entries are not implementations; full Android libc, EGL/GLES, JNI, and media
- * playback support are absent.
+ * exports (zlib, glGetString, math, and stdio aliases), plus dlopen/dlsym/
+ * dlclose/dlerror shims for modules already mapped by a DSO transaction. Those
+ * loader shims do not load new files. The fail-closed NDK entries are not
+ * implementations; full Android libc, EGL/GLES, JNI, and media playback support
+ * are absent.
  */
 int ldoe_compat_imports_build(DynLibFunction *out,
                               size_t capacity,

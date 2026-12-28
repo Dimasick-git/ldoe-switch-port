@@ -16,8 +16,18 @@ static int add_size(size_t a, size_t b, size_t *out) {
 
 static int rollback_loaded(LdoeDsoTransaction *tx) {
   if (!tx) return LDOE_DSO_TX_E_ARGUMENT;
+  while (tx->initialized_count > 0) {
+    const size_t position = tx->initialized_count - 1;
+    const size_t i = tx->order[position];
+    if (so_execute_fini_array(&tx->modules[i]) != 0) {
+      tx->state = LDOE_DSO_TX_STATE_ROLLBACK_FAILED;
+      return LDOE_DSO_TX_E_ROLLBACK;
+    }
+    tx->initialized_count--;
+  }
   while (tx->loaded_count > 0) {
-    const size_t i = tx->loaded_count - 1;
+    const size_t position = tx->loaded_count - 1;
+    const size_t i = tx->order_valid ? tx->order[position] : position;
     if (so_unload(&tx->modules[i]) != 0) {
       tx->state = LDOE_DSO_TX_STATE_ROLLBACK_FAILED;
       return LDOE_DSO_TX_E_ROLLBACK;
@@ -26,6 +36,9 @@ static int rollback_loaded(LdoeDsoTransaction *tx) {
     tx->load_buffers[i] = NULL;
     tx->loaded_count--;
   }
+  tx->count = 0;
+  tx->initialized_count = 0;
+  tx->order_valid = 0;
   tx->state = LDOE_DSO_TX_STATE_EMPTY;
   return 0;
 }
@@ -109,6 +122,8 @@ int ldoe_dso_transaction_load(
 
   tx->state = LDOE_DSO_TX_STATE_LOADING;
   tx->count = module_count;
+  tx->initialized_count = 0;
+  tx->order_valid = 0;
   for (size_t i = 0; i < module_count; ++i) {
     tx->load_buffers[i] = calloc(1, load_sizes[i]);
     if (!tx->load_buffers[i]) {
@@ -144,6 +159,7 @@ int ldoe_dso_transaction_load(
     goto fail;
   }
   memcpy(tx->order, planned_order, module_count * sizeof(planned_order[0]));
+  tx->order_valid = 1;
 
   tx->state = LDOE_DSO_TX_STATE_RELOCATING;
   for (size_t n = 0; n < module_count; ++n) {
@@ -187,4 +203,65 @@ fail:
   if (tx && tx->loaded_count == 0)
     tx->state = LDOE_DSO_TX_STATE_EMPTY;
   return result;
+}
+
+int ldoe_dso_transaction_finalize(
+    LdoeDsoTransaction *tx,
+    LdoeDsoTransactionReport *report) {
+  if (report) {
+    report->failed_index = SIZE_MAX;
+    report->completed_executable_mapping = 0;
+  }
+  if (!tx)
+    return LDOE_DSO_TX_E_ARGUMENT;
+  if (tx->state != LDOE_DSO_TX_STATE_NAME_RESOLVED_ONLY ||
+      !tx->order_valid || tx->loaded_count == 0 ||
+      tx->loaded_count != tx->count)
+    return LDOE_DSO_TX_E_STATE;
+
+  tx->state = LDOE_DSO_TX_STATE_FINALIZING;
+  for (size_t n = 0; n < tx->count; ++n) {
+    const size_t i = tx->order[n];
+    if (so_finalize(&tx->modules[i]) != 0) {
+      if (report) report->failed_index = i;
+      if (rollback_loaded(tx) != 0)
+        return LDOE_DSO_TX_E_ROLLBACK;
+      return LDOE_DSO_TX_E_FINALIZE;
+    }
+  }
+  tx->state = LDOE_DSO_TX_STATE_EXECUTABLE_READY;
+  if (report)
+    report->completed_executable_mapping = 1;
+  return LDOE_DSO_TX_OK;
+}
+
+int ldoe_dso_transaction_initialize(
+    LdoeDsoTransaction *tx,
+    LdoeDsoTransactionReport *report) {
+  if (report) {
+    report->failed_index = SIZE_MAX;
+    report->completed_initialization = 0;
+  }
+  if (!tx)
+    return LDOE_DSO_TX_E_ARGUMENT;
+  if (tx->state != LDOE_DSO_TX_STATE_EXECUTABLE_READY ||
+      !tx->order_valid || tx->loaded_count == 0 ||
+      tx->loaded_count != tx->count)
+    return LDOE_DSO_TX_E_STATE;
+
+  tx->state = LDOE_DSO_TX_STATE_INITIALIZING;
+  for (size_t n = 0; n < tx->count; ++n) {
+    const size_t i = tx->order[n];
+    if (so_execute_init_array(&tx->modules[i]) != 0) {
+      if (report) report->failed_index = i;
+      if (rollback_loaded(tx) != 0)
+        return LDOE_DSO_TX_E_ROLLBACK;
+      return LDOE_DSO_TX_E_INITIALIZE;
+    }
+    tx->initialized_count++;
+  }
+  tx->state = LDOE_DSO_TX_STATE_INITIALIZED;
+  if (report)
+    report->completed_initialization = 1;
+  return LDOE_DSO_TX_OK;
 }

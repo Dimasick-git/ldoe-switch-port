@@ -1187,6 +1187,27 @@ int so_execute_init_array(so_module *mod) {
   return 0;
 }
 
+int so_execute_fini_array(so_module *mod) {
+  if (!mod || !mod->so_base || !mod->elf_hdr || !mod->sec_hdr || !mod->shstrtab)
+    return -1;
+  for (int i = 0; i < mod->elf_hdr->e_shnum; i++) {
+    char *sh_name = mod->shstrtab + mod->sec_hdr[i].sh_name;
+    if (strcmp(sh_name, ".fini_array") == 0) {
+      void (**fini_array)(void) = (void *)((uintptr_t)mod->load_virtbase + mod->sec_hdr[i].sh_addr);
+      const size_t n = mod->sec_hdr[i].sh_size / sizeof(uintptr_t);
+      debugPrintf("%s: .fini_array has %u entries\n", mod->name, (u32)n);
+      for (size_t j = n; j > 0; ) {
+        --j;
+        const uintptr_t fn = (uintptr_t)fini_array[j];
+        if (fn != 0 && fn != (uintptr_t)-1)
+          ((void (*)(void))fn)();
+      }
+      debugPrintf("%s: .fini_array done\n", mod->name);
+    }
+  }
+  return 0;
+}
+
 uintptr_t so_find_addr(so_module *mod, const char *symbol) {
   for (int i = 0; i < mod->num_syms; i++) {
     char *name = mod->dynstrtab + mod->syms[i].st_name;
@@ -1233,12 +1254,24 @@ so_module *so_module_list(void) {
   return so_list;
 }
 
+static const char *so_path_basename(const char *path) {
+  const char *base = path;
+  for (const char *p = path; *p != '\0'; ++p)
+    if (*p == '/' || *p == '\\')
+      base = p + 1;
+  return base;
+}
+
 so_module *so_find_module_by_name(const char *name) {
   if (!name)
     return NULL;
+  const char *requested_base = so_path_basename(name);
   for (so_module *m = so_list; m; m = m->next) {
-    // accept both the bare soname ("libunity.so") and any path suffix
-    if (!strcmp(m->name, name) || strstr(name, m->name))
+    // so_load stores the provided filename, while Bionic may request either
+    // that full path or only the APK library's soname. Match basenames exactly
+    // rather than accepting an unsafe arbitrary substring.
+    if (!strcmp(m->name, name) ||
+        !strcmp(so_path_basename(m->name), requested_base))
       return m;
   }
   return NULL;
