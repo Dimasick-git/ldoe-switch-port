@@ -22,6 +22,7 @@ typedef void (*ReleaseStringUTFCharsFn)(void *env, void *string_ref,
 typedef int32_t (*RegisterNativesFn)(void *env, void *clazz,
                                      const JNINativeMethodCompat *methods,
                                      int32_t count);
+typedef int32_t (*UnregisterNativesFn)(void *env, void *clazz);
 
 typedef struct JNIBootstrapProbe {
     size_t registrations;
@@ -162,6 +163,40 @@ static void test_invalid_class_and_method_leave_capture_unchanged(void) {
     assert(ldoe_jni_capture_count() == 0);
 }
 
+static void test_unregister_natives_is_class_scoped(void) {
+    JNINativeMethodCompat method_a = {"first", "()V", (void *)native_loader_load_stub};
+    JNINativeMethodCompat method_b = {"second", "()V", (void *)native_loader_unload_stub};
+    void *env;
+    void **env_table;
+    FindClassFn find_class;
+    RegisterNativesFn register_natives;
+    UnregisterNativesFn unregister_natives;
+    void *class_a;
+    void *class_b;
+
+    assert(ldoe_jni_capture_init(NULL) == 0);
+    env = ldoe_jni_capture_env();
+    env_table = *(void ***)env;
+    find_class = (FindClassFn)env_table[6];
+    register_natives = (RegisterNativesFn)env_table[215];
+    unregister_natives = (UnregisterNativesFn)env_table[216];
+    class_a = find_class(env, "com/example/A");
+    class_b = find_class(env, "com/example/B");
+    assert(class_a != NULL && class_b != NULL);
+    assert(register_natives(env, class_a, &method_a, 1) == 0);
+    assert(register_natives(env, class_b, &method_b, 1) == 0);
+    assert(ldoe_jni_capture_count() == 2);
+
+    assert(unregister_natives(env, class_a) == 0);
+    assert(ldoe_jni_capture_count() == 1);
+    assert(strcmp(ldoe_jni_capture_at(0)->class_name, "com/example/B") == 0);
+    assert(unregister_natives(env, class_a) == 0);
+    assert(ldoe_jni_capture_count() == 1);
+    assert(unregister_natives(env, (void *)(uintptr_t)1) == -6);
+    assert(unregister_natives(env, class_b) == 0);
+    assert(ldoe_jni_capture_count() == 0);
+}
+
 static void test_capacity_failure_is_atomic(void) {
     JNINativeMethodCompat *methods;
     JNINativeMethodCompat extra[2];
@@ -207,6 +242,7 @@ int main(void) {
     test_native_loader_string_primitives();
     test_native_loader_registered_method_dispatch();
     test_invalid_class_and_method_leave_capture_unchanged();
+    test_unregister_natives_is_class_scoped();
     test_capacity_failure_is_atomic();
     puts("JNI capture tests passed");
     return 0;

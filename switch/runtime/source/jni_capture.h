@@ -36,9 +36,10 @@ typedef struct LdoeJniCapturedNative {
 
 /*
  * Initialize a deliberately minimal JNI environment for invoking a target
- * library's JNI_OnLoad and capturing RegisterNatives calls. Unimplemented
- * JNIEnv slots return zero and are logged once; this is diagnostic capture,
- * not a complete Java runtime. Only ASCII-backed NativeLoader path strings are
+ * library's JNI_OnLoad and capturing native registrations. Observed
+ * RegisterNatives/UnregisterNatives paths are captured; JNI FatalError logs and
+ * terminates. Other unimplemented JNIEnv slots return zero and are logged once.
+ * This is not a complete Java runtime. Only ASCII-backed NativeLoader paths are
  * supported; the JNI string helpers do not implement general Java strings.
  */
 int ldoe_jni_capture_init(LdoeJniLogFn log_fn);

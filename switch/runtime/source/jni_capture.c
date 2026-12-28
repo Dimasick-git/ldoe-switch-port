@@ -2,6 +2,7 @@
 
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* JNI 1.6 JNIEnv slots through GetObjectRefType (slot 232). */
@@ -10,7 +11,9 @@
 #define JNI_GET_STRING_UTF_LENGTH_SLOT 168u
 #define JNI_GET_STRING_UTF_CHARS_SLOT 169u
 #define JNI_RELEASE_STRING_UTF_CHARS_SLOT 170u
+#define JNI_FATAL_ERROR_SLOT 18u
 #define JNI_REGISTER_NATIVES_SLOT 215u
+#define JNI_UNREGISTER_NATIVES_SLOT 216u
 #define JNI_GET_JAVA_VM_SLOT 219u
 #define JNI_EXCEPTION_CHECK_SLOT 228u
 #define JNI_OK 0
@@ -633,6 +636,49 @@ static int32_t jni_register_natives(void *env, void *clazz,
     return JNI_OK;
 }
 
+static int32_t jni_unregister_natives(void *env, void *clazz) {
+    char class_name[LDOE_JNI_CAPTURE_CLASS_CAP];
+    size_t write_index = 0;
+    int class_found = 0;
+    (void)env;
+
+    lock_capture();
+    for (size_t i = 0; i < g_class_count; ++i) {
+        if (clazz == &g_classes[i]) {
+            (void)snprintf(class_name, sizeof(class_name), "%s", g_classes[i].name);
+            class_found = 1;
+            break;
+        }
+    }
+    if (!class_found) {
+        unlock_capture();
+        log_message("JNI capture: UnregisterNatives received unknown class");
+        return JNI_EINVAL;
+    }
+
+    for (size_t read_index = 0; read_index < g_native_count; ++read_index) {
+        if (strcmp(g_natives[read_index].class_name, class_name) != 0) {
+            if (write_index != read_index)
+                g_natives[write_index] = g_natives[read_index];
+            ++write_index;
+        }
+    }
+    while (g_native_count > write_index)
+        memset(&g_natives[--g_native_count], 0, sizeof(g_natives[0]));
+    unlock_capture();
+    return JNI_OK;
+}
+
+static void jni_fatal_error(void *env, const char *message) {
+    char msg[256];
+    (void)env;
+    if (message == NULL)
+        message = "(null)";
+    (void)snprintf(msg, sizeof(msg), "JNI FatalError: %.220s", message);
+    log_message(msg);
+    abort();
+}
+
 static int32_t jni_get_java_vm(void *env, void **vm) {
     (void)env;
     if (vm == NULL)
@@ -744,10 +790,12 @@ int ldoe_jni_capture_init(LdoeJniLogFn log_fn) {
         g_env_table[i] = (void *)g_stub_fns[i];
     g_env_table[4] = (void *)jni_get_version;
     g_env_table[6] = (void *)jni_find_class;
+    g_env_table[JNI_FATAL_ERROR_SLOT] = (void *)jni_fatal_error;
     g_env_table[JNI_GET_STRING_UTF_LENGTH_SLOT] = (void *)jni_get_string_utf_length;
     g_env_table[JNI_GET_STRING_UTF_CHARS_SLOT] = (void *)jni_get_string_utf_chars;
     g_env_table[JNI_RELEASE_STRING_UTF_CHARS_SLOT] = (void *)jni_release_string_utf_chars;
     g_env_table[JNI_REGISTER_NATIVES_SLOT] = (void *)jni_register_natives;
+    g_env_table[JNI_UNREGISTER_NATIVES_SLOT] = (void *)jni_unregister_natives;
     g_env_table[JNI_GET_JAVA_VM_SLOT] = (void *)jni_get_java_vm;
     g_env_table[JNI_EXCEPTION_CHECK_SLOT] = (void *)jni_exception_check;
     g_vm_table[3] = (void *)vm_destroy;
