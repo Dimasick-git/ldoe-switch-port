@@ -953,7 +953,7 @@ int main(int argc, char *argv[]) {
   netConfig.sb_efficiency=8;
   Result netResult=socketInitialize(&netConfig);
   debugPrintf("[network] socket init=%08x UDP tx=64 KiB rx=128 KiB buffers=8\n",netResult);
-  debugPrintf("[boot] === ldoe_nx r54 (Last Day on Earth 1.55.2, Unity 6000.3.29f1, IL2CPP/GLES) ===\n");
+  debugPrintf("[boot] === ldoe_nx r55 (Last Day on Earth 1.55.2, Unity 6000.3.29f1, IL2CPP/GLES) ===\n");
   extern void nx_load_mark(int);
   nx_load_mark(-1);
   extern void nx_mount_hot(void);

@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   attach:
-    if: github.event.repository.private && (github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'r'))
+    if: github.repository == 'Dimasick-git/ldoe-switch-port' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'r'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

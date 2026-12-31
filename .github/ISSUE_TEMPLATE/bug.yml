@@ -1,0 +1,33 @@
+name: Ошибка в LDOE NX
+description: Загрузка, управление, звук, сохранения и вылеты
+title: "[Ошибка] "
+body:
+  - type: markdown
+    attributes:
+      value: Не прикрепляйте весь журнал, папку local-v1, данные аккаунта, коды входа или ссылки авторизации.
+  - type: input
+    id: version
+    attributes:
+      label: Версия загрузчика и APK
+      placeholder: r55, 1.55.2 (5000024)
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Модель Switch, версия системы и Atmosphère
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как повторить
+      description: Укажите, сколько времени игра была открыта, откуда и куда переходили, что увидели на экране и как долго ждали.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Диагностика
+      description: Только строки [transition], [load], [traffic], [perf] и [attack], без личных данных.
+      render: text

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="235" viewBox="0 0 1100 235" role="img" aria-label="LDOE NX — Nintendo Switch · Atmosphère">
+<defs>
+<linearGradient id="sky" x2="1" y2=".35"><stop stop-color="#101e21"/><stop offset=".52" stop-color="#1a3439"/><stop offset="1" stop-color="#659486"/></linearGradient>
+<pattern id="grid" width="55" height="55" patternUnits="userSpaceOnUse"><path d="M55 0H0V55" fill="none" stroke="#caebd8" stroke-opacity=".09"/></pattern>
+<path id="fir" d="M0 0l-10 22h5l-13 24h8l-17 29h23v24h8V75h23L10 46h8L5 22h5Z"/>
+</defs>
+<rect width="1100" height="235" rx="14" fill="url(#sky)"/><rect width="1100" height="235" fill="url(#grid)"/>
+<circle cx="880" cy="102" r="69" fill="#f9ce83"/>
+<path fill="#406664" d="M440 201L623 135 682 154 785 89 914 149 1042 74 1100 102V225H440Z"/>
+<path fill="#254646" d="M390 235L630 162 732 187 830 139 987 182 1100 116V224Q1100 235 1086 235Z"/>
+<g fill="#10282c"><use href="#fir" x="684" y="131"/><use href="#fir" transform="translate(730 90) scale(1.45)"/><use href="#fir" x="777" y="141"/><use href="#fir" x="994" y="121"/><use href="#fir" transform="translate(1046 42) scale(2)"/><path d="M398 235L631 188 800 210 910 178 1100 194V221Q1100 235 1086 235Z"/></g>
+<g font-family="Verdana,sans-serif"><text x="57" y="59" font-size="16" letter-spacing="5" fill="#9ae1ca">NINTENDO SWITCH</text><text x="49" y="148" font-size="99" font-weight="bold" fill="#f7f8ee">LDOE <tspan fill="#f9ce83">NX</tspan></text><text x="58" y="190" font-size="21" fill="#d1e3de">Atmosphère  /  ARM64  /  Homebrew</text></g></svg>

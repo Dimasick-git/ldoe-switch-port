@@ -1,3 +1,4 @@
+#include "nx_guest_time.h"
 /* libc_shim.c -- bionic-compatible libc wrappers for the game's Android libraries
  *
  * The Android engine and its C++ runtime are linked against bionic. Where the
@@ -219,7 +220,7 @@ static long futex_impl(volatile int32_t *uaddr, int op, int val, const struct ti
   diag_wait_exit();
   if(R_SUCCEEDED(rc))return 0;
   if(rc==KERNELRESULT(TimedOut) && (!deadline || warp_cut))return 0; // permitted spurious wake, same 16 ms poll as before
-  if(rc==KERNELRESULT(TimedOut))errno=ETIMEDOUT;
+  if(rc==KERNELRESULT(TimedOut))errno=NX_GUEST_TIMEOUT;
   else if(rc==KERNELRESULT(InvalidState))errno=EAGAIN; // changed atomically before sleeping: no lost wake
   else if(rc==KERNELRESULT(Cancelled))errno=EINTR;
   else if(rc==KERNELRESULT(InvalidAddress) || rc==KERNELRESULT(InvalidMemoryState))errno=EFAULT;
@@ -2338,13 +2339,16 @@ int sem_getvalue_fake(void **s, int *val) { if (s && *s) *val = (int)((FakeSem *
 // no native timed wait on libnx Semaphore; poll with a short backoff to the
 // deadline. The engine uses it as a yield-with-timeout in its task scheduler.
 int sem_timedwait_fake(void **s, const struct timespec *abs) {
-  (void)abs;
-  for (int i = 0; i < 1000; i++) {
-    if (sem_trywait_fake(s) == 0) return 0;
-    svcSleepThread(1000000ull); // 1 ms
+  if(!s || !*s){errno=EINVAL;return -1;}
+  Semaphore *sm=&((FakeSem*)*s)->sem;
+  for(;;){
+    if(semaphoreTryWait(sm))return 0;
+    struct timespec now;
+    if(!abs || clock_gettime(CLOCK_REALTIME,&now)){errno=EINVAL;return -1;}
+    long ns=nx_wait_slice(*abs,now);
+    if(ns<=0){errno=ns<0?EINVAL:NX_GUEST_TIMEOUT;return -1;}
+    svcSleepThread(ns);
   }
-  errno = 110; /* Android ETIMEDOUT */
-  return -1;
 }
 
 /* Legacy signal acknowledgments for libraries without the Horizon GC bridge. They do not

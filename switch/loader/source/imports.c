@@ -216,20 +216,28 @@ int pthread_mutex_trylock_fake(pthread_mutex_t **uid) {
 int pthread_mutex_unlock_fake(pthread_mutex_t **uid) {
   pthread_mutex_t *m=ensure_mutex(uid);return m?pthread_mutex_unlock(m):ENOMEM;
 }
+#include "nx_guest_time.h"
 int pthread_mutex_timedlock_fake(pthread_mutex_t **uid, const struct timespec *abs) {
-  (void)abs;
   pthread_mutex_t *m=ensure_mutex(uid);if(!m)return ENOMEM;
-  for(int i=0;i<1000;i++) {
-    if(pthread_mutex_trylock(m)==0)return 0;
-    svcSleepThread(1000000ull);
+  for(;;){
+    int r=pthread_mutex_trylock(m);
+    if(r!=EBUSY)return nx_wait_status(r);
+    struct timespec now;
+    if(!abs || clock_gettime(CLOCK_REALTIME,&now))return EINVAL;
+    long ns=nx_wait_slice(*abs,now);
+    if(ns<=0)return ns<0?EINVAL:NX_GUEST_TIMEOUT;
+    svcSleepThread(ns);
   }
-  return ETIMEDOUT;
 }
 int pthread_cond_init_fake(pthread_cond_t **cnd, const int *attr) {
-  (void)attr;if(!cnd)return EINVAL;
+  if(!cnd)return EINVAL;
   if(nx_sync_lookup(cnd))return 0;
   pthread_cond_t *c=calloc(1,sizeof(*c));if(!c)return ENOMEM;
-  int result=pthread_cond_init(c,NULL);
+  pthread_condattr_t host;
+  pthread_condattr_init(&host);
+  host.clock_id=attr && *attr==1?CLOCK_MONOTONIC:CLOCK_REALTIME;
+  int result=pthread_cond_init(c,&host);
+  pthread_condattr_destroy(&host);
   if(result){free(c);return result;}
   pthread_cond_t *winner=nx_sync_publish(cnd,c);
   if(winner!=c){pthread_cond_destroy(c);free(c);}
@@ -263,34 +271,16 @@ int pthread_cond_wait_fake(pthread_cond_t **cnd, pthread_mutex_t **mtx) {
   diag_wait_enter(DIAG_W_COND,c);
   int r=pthread_cond_wait(c,m);diag_wait_exit();return r;
 }
-// Bound every timed cond-wait to at most COND_WAIT_CAP_MS. The .so libs (libc++
-// std::condition_variable, and Swappy's frame pacer) compute an ABSOLUTE deadline
-// against CLOCK_MONOTONIC, but newlib/libnx's pthread_cond_timedwait may measure
-// "now" against a different clock -- a mismatch turns a ~16 ms vsync wait into an
-// effectively infinite one (the Swappy hang: engine wedged in condvarWaitTimeout,
-// frame counter frozen, black screen). Re-deriving the deadline as
-// now(MONOTONIC)+min(requested, CAP) guarantees the wait can't exceed the cap
-// regardless of which clock newlib uses, so the pacer hits its timeout fallback
-// and keeps pacing. Spurious/early wakeups are POSIX-legal (every correct waiter
-// re-checks its predicate), so this is safe in general.
-#define COND_WAIT_CAP_MS 16
+/* Keep the caller's absolute deadline in the clock selected at init.
+ * A short internal poll is not evidence that the deadline expired. */
 int pthread_cond_timedwait_fake(pthread_cond_t **cnd, pthread_mutex_t **mtx, const struct timespec *t) {
+  if(!t || t->tv_nsec<0 || t->tv_nsec>=1000000000L)return EINVAL;
   pthread_cond_t *c=ensure_cond(cnd);pthread_mutex_t *m=ensure_mutex(mtx);
   if(!c || !m)return ENOMEM;
-  struct timespec now, cap;
-  clock_gettime(CLOCK_MONOTONIC, &now);
-  long add = COND_WAIT_CAP_MS * 1000000L;
-  cap.tv_sec  = now.tv_sec + (now.tv_nsec + add) / 1000000000L;
-  cap.tv_nsec = (now.tv_nsec + add) % 1000000000L;
-  // honor the caller's deadline if it's sooner than our cap; else clamp to cap
-  const struct timespec *use = &cap;
-  if (t && (t->tv_sec < cap.tv_sec ||
-            (t->tv_sec == cap.tv_sec && t->tv_nsec <= cap.tv_nsec)))
-    use = t;
   diag_wait_enter(DIAG_W_COND,c);
-  int r = pthread_cond_timedwait(c,m,use);
+  int r=pthread_cond_timedwait(c,m,t);
   diag_wait_exit();
-  return r;
+  return nx_wait_status(r);
 }
 
 int pthread_once_fake(volatile int *once, void (*init)(void)) {

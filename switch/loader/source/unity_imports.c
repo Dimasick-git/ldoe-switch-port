@@ -1,3 +1,4 @@
+#include "nx_guest_time.h"
 #include <arpa/inet.h>
 #include <netdb.h>
 /* unity_imports.c -- supplementary import table for the Unity/IL2CPP engine.
@@ -276,8 +277,8 @@ DynLibFunction unity_dynlib_functions[] = {
   { "pthread_atfork", (uintptr_t)&z_stub0 },
   { "pthread_attr_getstack", (uintptr_t)&z_pthread_attr_getstack },
   { "pthread_condattr_destroy", (uintptr_t)&z_stub0 },
-  { "pthread_condattr_init", (uintptr_t)&z_stub0 },
-  { "pthread_condattr_setclock", (uintptr_t)&z_stub0 },
+  { "pthread_condattr_init", (uintptr_t)&nx_attr_init },
+  { "pthread_condattr_setclock", (uintptr_t)&nx_attr_setclock },
   { "pthread_equal", (uintptr_t)&z_pthread_equal },
   { "pthread_getattr_np", (uintptr_t)&z_pthread_getattr_np },
   { "pthread_rwlock_init", (uintptr_t)&z_stub0 },
