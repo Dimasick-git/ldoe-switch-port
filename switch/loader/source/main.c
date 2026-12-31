@@ -34,7 +34,7 @@
 #include "nx_frame.h"
 #include "nx_warp.h"
 #include "nx_salty.h"
-#include "nx_fps_policy.h"
+
 #include "nx_loading.h"
 #include <dirent.h>
 #include <strings.h>  /* strncasecmp */
@@ -811,37 +811,11 @@ static int g_trace_exception_active;
 
 /* Default 60 FPS; explicit PC rates and None are preserved. Read FPSLocker into this same
  * limiter instead of sleeping independently on the render thread. */
-static volatile int g_fps_target;
-static NxFpsPolicy g_fps_policy;
-int nx_fps_target(void) { return g_fps_target; }
-static int nx_target_fps(void) {
-  extern int nx_preferences_frame_rate(void);
-  const int fps = nx_fps_resolve(nx_preferences_frame_rate(), config.fps_limit, nx_salty_fps_limit());
-  g_fps_target = fps;
-  return fps;
-}
-static void nx_fps_enforce(void) {
-  const uintptr_t ub = (uintptr_t)unity_mod.load_virtbase;
-  static uint32_t get, set;
-  if (!get) get = nxo_get("unity.app_get_target_fps");
-  if (!set) set = nxo_get("unity.app_target_fps");
-  if (!get || !set) return;
-  const int now = ((int (*)(void))(ub + get))();
-  const int want = nx_fps_observe(&g_fps_policy, now, config.fps_limit, nx_salty_fps_limit());
-  g_fps_target = want;
-  if (now == want) return;
-  ((void (*)(int))(ub + set))(want);
-  static unsigned reported;
-  if (reported++ < 8) debugPrintf("[fps] targetFrameRate %d -> %d (fps_limit %d)\n", now, want, config.fps_limit);
-}
-
-/* Called immediately after the game's menu setter, on UnityMain. */
+/* Mirror the game's choice for presentation. Never write it back to Unity. */
+static int g_fps_target;
+int nx_fps_target(void) { return __atomic_load_n(&g_fps_target,__ATOMIC_RELAXED); }
 void nxb_fps_request(int requested) {
-  const int want=nx_fps_select(&g_fps_policy,requested,config.fps_limit,nx_salty_fps_limit());
-  g_fps_target=want;
-  const uint32_t set=nxo_get("unity.app_target_fps");
-  if(set)((void (*)(int))((uintptr_t)unity_mod.load_virtbase+set))(want);
-  debugPrintf("[fps] menu request=%d effective=%d overlay=%d\n",requested,want,nx_salty_fps_limit());
+  __atomic_store_n(&g_fps_target,requested,__ATOMIC_RELAXED);
 }
 
 static void nx_apply_performance_profile(void) {
@@ -873,7 +847,6 @@ static void nx_apply_performance_profile(void) {
     { "unity.quality_mip_limit", 1 }, /* half width/height for mipmapped textures */
     { "unity.quality_shadows", 0 },
     { "unity.quality_aa", 0 },
-    { "unity.app_target_fps", nx_target_fps() },
   };
   for (unsigned i = 0; i < sizeof settings / sizeof settings[0]; ++i) {
     const uint32_t off = nxo_get(settings[i].key);
@@ -953,7 +926,7 @@ int main(int argc, char *argv[]) {
   netConfig.sb_efficiency=8;
   Result netResult=socketInitialize(&netConfig);
   debugPrintf("[network] socket init=%08x UDP tx=64 KiB rx=128 KiB buffers=8\n",netResult);
-  debugPrintf("[boot] === ldoe_nx r55 (Last Day on Earth 1.55.2, Unity 6000.3.29f1, IL2CPP/GLES) ===\n");
+  debugPrintf("[boot] === ldoe_nx r56 (Last Day on Earth 1.55.2, Unity 6000.3.29f1, IL2CPP/GLES) ===\n");
   extern void nx_load_mark(int);
   nx_load_mark(-1);
   extern void nx_mount_hot(void);
@@ -1511,15 +1484,14 @@ int main(int argc, char *argv[]) {
       g_trace_exception_active = 0;
       debugPrintf("[diag] captured exception samples; further full stack walks disabled\n");
     }
-    if (frame > 0) nx_fps_enforce();
     if(frame>=600){
       extern int nx_transition_poll(int,uint64_t,int);
       if(nx_transition_poll(frame,nx_now_ns()/1000000,appletGetFocusState()==AppletFocusState_InFocus))
         svcSleepThread(1000000);
     }
-    if(frame>120 && frame%90==0){
-      extern void nx_target_refresh(so_module*);
-      nx_target_refresh(&il2cpp_mod);
+    if(frame>120 && frame%30==0){
+      extern void nx_observe_fps(so_module*);
+      nx_observe_fps(&il2cpp_mod);
     }
     if (frame > 0 && (frame % 300) == 0) {
       nx_diag_tick(frame);

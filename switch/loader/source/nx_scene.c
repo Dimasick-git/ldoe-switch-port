@@ -6,15 +6,10 @@
 #include <stdio.h>
 extern int debugPrintf(const char*,...);
 #define BIND(name,type,args) type (*name)args=(void*)so_try_find_addr_rx(mod,"il2cpp_"#name);if(!name)return
-/* Explicit per-installation target requested by the tester. */
-void nx_target_refresh(so_module *mod){
- static int target=-1;
- if(target<0){
-   FILE *f=fopen("sdmc:/switch/ldoe/target-fps.txt","rb");
-   target=0;
-   if(f){int n;if(fscanf(f,"%d",&n)==1&&(n==30||n==60))target=n;fclose(f);}
- }
- if(!target)return;
+/* Observe only. Settings can be changed by the player in any scene. */
+extern void nxb_fps_request(int);
+extern int nx_salty_fps_limit(void);
+void nx_observe_fps(so_module *mod){
  BIND(domain_get,void*,(void));
  BIND(domain_get_assemblies,void**,(void*,size_t*));
  BIND(assembly_get_image,void*,(void*));
@@ -23,30 +18,38 @@ void nx_target_refresh(so_module *mod){
  BIND(class_get_method_from_name,void*,(void*,const char*,int));
  BIND(runtime_invoke,void*,(void*,void*,void**,void**));
  BIND(object_unbox,void*,(void*));
- static void *get,*set;
- if(!get||!set){
+ static void *getter[3];
+ static int bound,prev[4]={-999,-999,-999,-999};
+ if(!bound){
    size_t count=0;
    void **as=domain_get_assemblies(domain_get(),&count);
    for(size_t i=0;i<count;i++){
      void *img=assembly_get_image(as[i]);
      if(!img||strcmp(image_get_name(img),"UnityEngine.CoreModule.dll"))continue;
-     void *c=class_from_name(img,"UnityEngine","Application");
-     if(!c)break;
-     get=class_get_method_from_name(c,"get_targetFrameRate",0);
-     set=class_get_method_from_name(c,"set_targetFrameRate",1);
-     break;
+     const char *classes[]={"Application","QualitySettings","OnDemandRendering"};
+     const char *names[]={"get_targetFrameRate","get_vSyncCount","get_renderFrameInterval"};
+     for(int j=0;j<3;j++){
+       void *c=class_from_name(img,j==2?"UnityEngine.Rendering":"UnityEngine",classes[j]);
+       if(c)getter[j]=class_get_method_from_name(c,names[j],0);
+     }
+     bound=1;break;
    }
-   if(!get||!set){debugPrintf("[fps] managed setter unavailable\n");target=0;return;}
  }
- void *ex=NULL,*v=runtime_invoke(get,NULL,NULL,&ex);
- if(!v||ex)return;
- int now=*(int*)object_unbox(v);
- if(now!=target){
-   void *args[]={&target};
-   runtime_invoke(set,NULL,args,&ex);
-   debugPrintf("[fps] requested %d -> %d exception=%d\n",now,target,ex!=NULL);
+ if(!bound)return;
+ int now[4]={-999,-999,-999,nx_salty_fps_limit()};
+ for(int i=0;i<3;i++){
+   if(!getter[i])continue;
+   void *ex=NULL,*v=runtime_invoke(getter[i],NULL,NULL,&ex);
+   if(!ex && v)now[i]=*(int*)object_unbox(v);
+ }
+ if(now[0]!=-999)nxb_fps_request(now[0]);
+ if(memcmp(now,prev,sizeof now)){
+   debugPrintf("[fps] game=%d vsync=%d renderInterval=%d overlay=%d (-999 unavailable)\n",
+     now[0],now[1],now[2],now[3]);
+   memcpy(prev,now,sizeof now);
  }
 }
+
 #include "nx_transition.h"
 /* Unity 6 GC handles carry tagged native pointers on ARM64. */
 static uintptr_t scene_handle;
