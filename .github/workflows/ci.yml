@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -23,3 +24,19 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Compile Python source
         run: python -m compileall -q tools tests
+
+      - name: Check input, saves, browser handshake and keyboard
+        run: |
+          for src in tests/test_{callback_string,nx_keyboard,web_reserve}.c switch/loader/tests/test_{snapshot,ldoe_input}.c; do
+            cc -Itests/web_stub "$src" -o /tmp/ldoe-test -lm
+            /tmp/ldoe-test
+          done
+  switch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/candidate
+        with:
+          token: ${{ github.token }}

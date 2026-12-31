@@ -18,6 +18,12 @@ void *ldoe_android_dlsym(void *handle, const char *symbol);
 int ldoe_android_dlclose(void *handle);
 char *ldoe_android_dlerror(void);
 
+typedef int (*LdoeAndroidDlopenPrepareFn)(so_module *module, void *userdata);
+/* Called once on the first dlopen of a mapped module, before returning its handle. */
+void ldoe_android_loader_compat_set_prepare(
+    LdoeAndroidDlopenPrepareFn prepare_fn,
+    void *userdata);
+
 DynLibFunction *ldoe_android_loader_compat_imports(size_t *count_out);
 /* Clear empty handle/error state between transactions; fails if handles remain. */
 int ldoe_android_loader_compat_reset(void);

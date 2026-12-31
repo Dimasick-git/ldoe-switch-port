@@ -16,6 +16,8 @@ typedef struct LdoeAndroidDlHandle {
 static LdoeAndroidDlHandle g_handles[LDOE_ANDROID_DL_MAX_HANDLES];
 static char g_dl_error[LDOE_ANDROID_DL_ERROR_CAP];
 static int g_dl_error_pending;
+static LdoeAndroidDlopenPrepareFn g_prepare_fn;
+static void *g_prepare_userdata;
 
 static void set_dl_error(const char *message) {
     (void)snprintf(g_dl_error, sizeof(g_dl_error), "%s",
@@ -59,6 +61,10 @@ void *ldoe_android_dlopen(const char *filename, int flags) {
     }
     if (slot == NULL) {
         set_dl_error("dynamic loader handle table is full");
+        return NULL;
+    }
+    if (g_prepare_fn != NULL && g_prepare_fn(module, g_prepare_userdata) != 0) {
+        set_dl_error("module constructor/dependency activation failed");
         return NULL;
     }
     slot->module = module;
@@ -108,12 +114,21 @@ char *ldoe_android_dlerror(void) {
     return g_dl_error;
 }
 
+void ldoe_android_loader_compat_set_prepare(
+    LdoeAndroidDlopenPrepareFn prepare_fn,
+    void *userdata) {
+    g_prepare_fn = prepare_fn;
+    g_prepare_userdata = userdata;
+}
+
 int ldoe_android_loader_compat_reset(void) {
     for (size_t i = 0; i < LDOE_ANDROID_DL_MAX_HANDLES; ++i) {
         if (g_handles[i].references != 0)
             return -1;
     }
     memset(g_handles, 0, sizeof(g_handles));
+    g_prepare_fn = NULL;
+    g_prepare_userdata = NULL;
     g_dl_error[0] = '\0';
     g_dl_error_pending = 0;
     return 0;

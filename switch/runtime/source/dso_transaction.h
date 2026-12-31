@@ -56,6 +56,7 @@ typedef struct LdoeDsoTransaction {
   so_module modules[LDOE_DSO_TX_MAX_MODULES];
   void *load_buffers[LDOE_DSO_TX_MAX_MODULES];
   size_t order[LDOE_DSO_TX_MAX_MODULES];
+  size_t initialized_order[LDOE_DSO_TX_MAX_MODULES];
   size_t count;
   size_t loaded_count;
   size_t initialized_count;
@@ -112,8 +113,15 @@ int ldoe_dso_transaction_finalize(
     LdoeDsoTransaction *tx,
     LdoeDsoTransactionReport *report);
 
-/* Run .init_array in dependency order. This executes arbitrary DSO code.
- * Rollback runs .fini_array in reverse order; JNI_OnUnload remains caller-owned. */
+/* Initialize a target module and its packaged DT_NEEDED closure in dependency
+ * order. Used by dlopen before that module's JNI_OnLoad. */
+int ldoe_dso_transaction_initialize_module(
+    LdoeDsoTransaction *tx,
+    so_module *module);
+
+/* Bulk initialize every module in dependency order. This executes arbitrary DSO
+ * code and is not the Android staged bootstrap path. Rollback runs .fini_array
+ * in reverse initialization order; JNI_OnUnload remains caller-owned. */
 int ldoe_dso_transaction_initialize(
     LdoeDsoTransaction *tx,
     LdoeDsoTransactionReport *report);

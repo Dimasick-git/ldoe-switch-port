@@ -24,3 +24,15 @@ out/
 __pycache__/
 *.py[cod]
 .venv/
+
+/references/
+/switch/loader/build-*/
+/switch/loader/icon.jpg
+/third_party/mesa-nx/lib/
+*.o
+*.a
+*.d
+*.lst
+*.log
+*.romfs
+*.so

@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 
 #include "dso_plan.h"
+#include "android_loader_compat.h"
 #include "jni_capture.h"
 
 static int add_size(size_t a, size_t b, size_t *out) {
@@ -20,7 +21,7 @@ static int rollback_loaded(LdoeDsoTransaction *tx) {
   if (tx->native_loader_active) return LDOE_DSO_TX_E_STATE;
   while (tx->initialized_count > 0) {
     const size_t position = tx->initialized_count - 1;
-    const size_t i = tx->order[position];
+    const size_t i = tx->initialized_order[position];
     if (so_execute_fini_array(&tx->modules[i]) != 0) {
       tx->state = LDOE_DSO_TX_STATE_ROLLBACK_FAILED;
       return LDOE_DSO_TX_E_ROLLBACK;
@@ -62,6 +63,67 @@ static so_module *transaction_find_module(
   for (size_t i = 0; i < tx->loaded_count; ++i)
     if (module == &tx->modules[i]) return module;
   return NULL;
+}
+
+static size_t transaction_module_index(
+    const LdoeDsoTransaction *tx, const so_module *module) {
+  for (size_t i = 0; i < tx->loaded_count; ++i)
+    if (module == &tx->modules[i]) return i;
+  return SIZE_MAX;
+}
+
+typedef struct LdoeDsoClosureContext {
+  LdoeDsoTransaction *tx;
+  unsigned char needed[LDOE_DSO_TX_MAX_MODULES];
+  unsigned char visited[LDOE_DSO_TX_MAX_MODULES];
+} LdoeDsoClosureContext;
+
+static int transaction_mark_closure(LdoeDsoClosureContext *context, size_t index);
+
+static int transaction_mark_needed(const char *soname, void *userdata) {
+  LdoeDsoClosureContext *context = (LdoeDsoClosureContext *)userdata;
+  so_module *dependency = transaction_find_module(context->tx, soname);
+  if (!dependency) return 0; /* External names were checked by the planner. */
+  const size_t index = transaction_module_index(context->tx, dependency);
+  return index == SIZE_MAX ? -1 : transaction_mark_closure(context, index);
+}
+
+static int transaction_mark_closure(LdoeDsoClosureContext *context, size_t index) {
+  if (index >= context->tx->loaded_count) return -1;
+  if (context->visited[index]) return 0;
+  context->visited[index] = 1;
+  context->needed[index] = 1;
+  return so_for_each_needed(&context->tx->modules[index],
+                            transaction_mark_needed, context);
+}
+
+static int transaction_is_initialized(const LdoeDsoTransaction *tx, size_t index) {
+  for (size_t i = 0; i < tx->initialized_count; ++i)
+    if (tx->initialized_order[i] == index) return 1;
+  return 0;
+}
+
+int ldoe_dso_transaction_initialize_module(
+    LdoeDsoTransaction *tx, so_module *module) {
+  LdoeDsoClosureContext context;
+  const size_t target = tx ? transaction_module_index(tx, module) : SIZE_MAX;
+  if (!tx || target == SIZE_MAX || !tx->order_valid ||
+      tx->loaded_count != tx->count ||
+      (tx->state != LDOE_DSO_TX_STATE_EXECUTABLE_READY &&
+       tx->state != LDOE_DSO_TX_STATE_BOOTSTRAPPING))
+    return LDOE_DSO_TX_E_STATE;
+  memset(&context, 0, sizeof(context));
+  context.tx = tx;
+  if (transaction_mark_closure(&context, target) != 0)
+    return LDOE_DSO_TX_E_DEPENDENCY;
+  for (size_t n = 0; n < tx->count; ++n) {
+    const size_t i = tx->order[n];
+    if (!context.needed[i] || transaction_is_initialized(tx, i)) continue;
+    if (so_execute_init_array(&tx->modules[i]) != 0)
+      return LDOE_DSO_TX_E_INITIALIZE;
+    tx->initialized_order[tx->initialized_count++] = i;
+  }
+  return LDOE_DSO_TX_OK;
 }
 
 int ldoe_dso_transaction_load(
@@ -135,6 +197,7 @@ int ldoe_dso_transaction_load(
   tx->state = LDOE_DSO_TX_STATE_LOADING;
   tx->count = module_count;
   tx->initialized_count = 0;
+  memset(tx->initialized_order, 0, sizeof(tx->initialized_order));
   tx->order_valid = 0;
   for (size_t i = 0; i < module_count; ++i) {
     tx->load_buffers[i] = calloc(1, load_sizes[i]);
@@ -261,21 +324,26 @@ int ldoe_dso_transaction_initialize(
       tx->loaded_count != tx->count)
     return LDOE_DSO_TX_E_STATE;
 
-  tx->state = LDOE_DSO_TX_STATE_INITIALIZING;
   for (size_t n = 0; n < tx->count; ++n) {
     const size_t i = tx->order[n];
-    if (so_execute_init_array(&tx->modules[i]) != 0) {
+    tx->state = LDOE_DSO_TX_STATE_EXECUTABLE_READY;
+    if (ldoe_dso_transaction_initialize_module(tx, &tx->modules[i]) !=
+        LDOE_DSO_TX_OK) {
       if (report) report->failed_index = i;
       if (rollback_loaded(tx) != 0)
         return LDOE_DSO_TX_E_ROLLBACK;
       return LDOE_DSO_TX_E_INITIALIZE;
     }
-    tx->initialized_count++;
   }
   tx->state = LDOE_DSO_TX_STATE_INITIALIZED;
   if (report)
     report->completed_initialization = 1;
   return LDOE_DSO_TX_OK;
+}
+
+static int transaction_prepare_dlopen(so_module *module, void *userdata) {
+  return ldoe_dso_transaction_initialize_module(
+      (LdoeDsoTransaction *)userdata, module);
 }
 
 int ldoe_dso_transaction_bootstrap_native_loader(
@@ -297,10 +365,10 @@ int ldoe_dso_transaction_bootstrap_native_loader(
   if (!tx || !library_directory ||
       ldoe_jni_string_init(&path_check, library_directory) != 0)
     return LDOE_DSO_TX_E_ARGUMENT;
-  if (tx->state != LDOE_DSO_TX_STATE_INITIALIZED ||
+  if (tx->state != LDOE_DSO_TX_STATE_EXECUTABLE_READY ||
       !tx->order_valid || tx->loaded_count == 0 ||
       tx->loaded_count != tx->count ||
-      tx->initialized_count != tx->count)
+      tx->initialized_count != 0)
     return LDOE_DSO_TX_E_STATE;
   if (!transaction_find_module(tx, "libmain.so") ||
       !transaction_find_module(tx, "libunity.so") ||
@@ -317,6 +385,12 @@ int ldoe_dso_transaction_bootstrap_native_loader(
     if (rollback_loaded(tx) != 0) return LDOE_DSO_TX_E_ROLLBACK;
     return LDOE_DSO_TX_E_JNI_ONLOAD;
   }
+  if (ldoe_android_loader_compat_reset() != 0)
+    return LDOE_DSO_TX_E_STATE;
+  if (ldoe_dso_transaction_initialize_module(tx, libmain) != LDOE_DSO_TX_OK) {
+    if (rollback_loaded(tx) != 0) return LDOE_DSO_TX_E_ROLLBACK;
+    return LDOE_DSO_TX_E_INITIALIZE;
+  }
 
   tx->state = LDOE_DSO_TX_STATE_BOOTSTRAPPING;
   jni_version = ldoe_jni_capture_call_onload((LdoeJniOnLoadFn)on_load);
@@ -327,8 +401,15 @@ int ldoe_dso_transaction_bootstrap_native_loader(
   }
   if (report) report->completed_jni_onload = 1;
 
+  ldoe_android_loader_compat_set_prepare(transaction_prepare_dlopen, tx);
   load_result = ldoe_jni_capture_call_native_loader_load(library_directory);
   if (load_result < 0) {
+    ldoe_android_loader_compat_set_prepare(NULL, NULL);
+    if (ldoe_android_loader_compat_reset() != 0) {
+      tx->native_loader_active = 1;
+      tx->state = LDOE_DSO_TX_STATE_NATIVE_LOADER_ACTIVE;
+      return LDOE_DSO_TX_E_NATIVE_UNLOAD;
+    }
     if (rollback_loaded(tx) != 0) return LDOE_DSO_TX_E_ROLLBACK;
     return LDOE_DSO_TX_E_NATIVE_LOAD;
   }
@@ -345,6 +426,9 @@ int ldoe_dso_transaction_bootstrap_native_loader(
   tx->state = LDOE_DSO_TX_STATE_NATIVE_LOADER_ACTIVE;
   if (ldoe_jni_capture_call_native_loader_unload() != 1)
     return LDOE_DSO_TX_E_NATIVE_UNLOAD;
+  ldoe_android_loader_compat_set_prepare(NULL, NULL);
+  if (ldoe_android_loader_compat_reset() != 0)
+    return LDOE_DSO_TX_E_NATIVE_UNLOAD;
   tx->native_loader_active = 0;
   if (rollback_loaded(tx) != 0)
     return LDOE_DSO_TX_E_ROLLBACK;
@@ -357,6 +441,9 @@ int ldoe_dso_transaction_stop_native_loader(LdoeDsoTransaction *tx) {
       !tx->native_loader_active)
     return LDOE_DSO_TX_E_STATE;
   if (ldoe_jni_capture_call_native_loader_unload() != 1)
+    return LDOE_DSO_TX_E_NATIVE_UNLOAD;
+  ldoe_android_loader_compat_set_prepare(NULL, NULL);
+  if (ldoe_android_loader_compat_reset() != 0)
     return LDOE_DSO_TX_E_NATIVE_UNLOAD;
   tx->native_loader_active = 0;
   return rollback_loaded(tx) == 0 ? LDOE_DSO_TX_OK : LDOE_DSO_TX_E_ROLLBACK;
