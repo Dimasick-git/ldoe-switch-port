@@ -47,6 +47,36 @@ void nx_target_refresh(so_module *mod){
    debugPrintf("[fps] requested %d -> %d exception=%d\n",now,target,ex!=NULL);
  }
 }
+#include "nx_transition.h"
+/* Unity 6 GC handles carry tagged native pointers on ARM64. */
+static uintptr_t scene_handle;
+static void *request_field;
+static void *(*get_manager)(uintptr_t);
+static void (*read_field)(void*,void*,void*);
+static void (*release_manager)(uintptr_t);
+static NxTransition transition;
+static int assisting;
+extern void nx_transition_priority(int enabled);
+int nx_transition_poll(int frame,uint64_t ms,int focused){
+ if(!focused || !scene_handle || !(frame%12)){
+   void *manager=scene_handle?get_manager(scene_handle):NULL;
+   if(!manager && scene_handle){release_manager(scene_handle);scene_handle=0;}
+   void *request=NULL;
+   if(manager && focused)read_field(manager,request_field,&request);
+   uint64_t began=transition.start;
+   int mode=nx_transition_update(&transition,request!=NULL,ms);
+   int next=!!(mode&NX_ASSIST);
+   if(next || assisting)nx_transition_priority(next);
+   assisting=next;
+   if(mode&(NX_BEGIN|NX_END|NX_REPORT)){
+     debugPrintf("[transition] %s frame=%d elapsed_ms=%llu assist=%d\n",
+       mode&NX_BEGIN?"start":mode&NX_END?"cleared":"pending",frame,
+       (unsigned long long)(mode&NX_BEGIN?0:ms-began),next);
+   }
+ }
+ return assisting;
+}
+
 void nx_scene_probe(so_module *mod,int frame){
  BIND(domain_get,void*,(void));
  BIND(domain_get_assemblies,void**,(void*,size_t*));
@@ -92,7 +122,10 @@ void nx_scene_probe(so_module *mod,int frame){
    }
   }
  }
- if(frame>7200 && frame%3600)return; /* No full object walks in gameplay. */
+ if(scene_handle && frame>1800 && (!transition.active || frame%1800))return;
+ BIND(gchandle_new_weakref,uintptr_t,(void*,int));
+ BIND(gchandle_get_target,void*,(uintptr_t));
+ BIND(gchandle_free,void,(uintptr_t));
  BIND(class_get_fields,void*,(void*,void**));
  BIND(field_get_name,const char*,(void*));
  BIND(field_get_type,void*,(void*));
@@ -127,6 +160,12 @@ void nx_scene_probe(so_module *mod,int frame){
     int type=type_get_type(field_get_type(field));
     if(type==18){
      void *ref=NULL;field_get_value((void*)array[i+4],field,&ref);
+     if(!scene_handle && !strcmp(label,"GameSceneManager") && !strcmp(n,"_currentLoadRequest")){
+       request_field=field;get_manager=gchandle_get_target;
+       release_manager=gchandle_free;read_field=field_get_value;
+       scene_handle=gchandle_new_weakref((void*)array[i+4],0);
+       debugPrintf("[transition] observer=%d\n",scene_handle!=0);
+     }
      if(ref && (!strcmp(n,"_gameLoader")||strstr(n,"<LoadManager>")||!strcmp(class_get_name(object_get_class(ref)),"GameLoop")||!strcmp(class_get_name(object_get_class(ref)),"GameSessionManager")||!strcmp(class_get_name(object_get_class(ref)),"NetworkContext")||!strcmp(class_get_name(object_get_class(ref)),"GameManagerContext"))){
       void *sub=object_get_class(ref),*subit=NULL,*subf=NULL;
       while((subf=class_get_fields(sub,&subit))){

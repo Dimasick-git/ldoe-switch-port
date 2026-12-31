@@ -44,6 +44,7 @@ typedef struct {
   volatile uint64_t     last_active;    /* tick of last beacon activity           */
   uint64_t              cpu_previous, cpu_at;
   int                   cpu_sampled;
+  int                   transition_priority;
 } DiagThread;
 
 static DiagThread       g_threads[DIAG_MAX_THREADS];
@@ -158,6 +159,28 @@ uint32_t diag_find_name_handle(const char *name) {
   }
   mutexUnlock(&g_reg_lock);
   return result;
+}
+
+#include "nx_transition.h"
+/* Keep cleanup and managed jobs below audio, rendering and Unity's own
+ * loader. Only restore priorities we actually changed on the same thread. */
+void nx_transition_priority(int enabled){
+  mutexLock(&g_reg_lock);
+  for(int i=0;i<DIAG_MAX_THREADS;i++){
+    DiagThread *t=&g_threads[i];
+    if(!t->in_use || !t->handle)continue;
+    int wanted=enabled && nx_transition_worker(t->name);
+    if(wanted==!!t->transition_priority)continue;
+    s32 priority;
+    if(R_FAILED(svcGetThreadPriority(&priority,t->handle)))continue;
+    if(wanted){
+      if(priority==0x3b && R_SUCCEEDED(svcSetThreadPriority(t->handle,0x2e)))
+        t->transition_priority=priority;
+    }else if(priority!=0x2e || R_SUCCEEDED(svcSetThreadPriority(t->handle,t->transition_priority))){
+      t->transition_priority=0;
+    }
+  }
+  mutexUnlock(&g_reg_lock);
 }
 
 void diag_set_name(void *target_pthread, const char *name) {

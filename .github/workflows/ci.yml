@@ -27,7 +27,7 @@ jobs:
 
       - name: Check input, saves, browser handshake and keyboard
         run: |
-          for src in tests/test_{callback_string,nx_keyboard,web_reserve}.c switch/loader/tests/test_{snapshot,ldoe_input}.c; do
+          for src in tests/test_{callback_string,nx_keyboard,web_reserve}.c switch/loader/tests/test_{snapshot,ldoe_input,transition}.c; do
             cc -Itests/web_stub "$src" -o /tmp/ldoe-test -lm
             /tmp/ldoe-test
           done

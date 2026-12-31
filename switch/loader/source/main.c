@@ -953,7 +953,7 @@ int main(int argc, char *argv[]) {
   netConfig.sb_efficiency=8;
   Result netResult=socketInitialize(&netConfig);
   debugPrintf("[network] socket init=%08x UDP tx=64 KiB rx=128 KiB buffers=8\n",netResult);
-  debugPrintf("[boot] === ldoe_nx r52 (Last Day on Earth 1.55.2, Unity 6000.3.29f1, IL2CPP/GLES) ===\n");
+  debugPrintf("[boot] === ldoe_nx r54 (Last Day on Earth 1.55.2, Unity 6000.3.29f1, IL2CPP/GLES) ===\n");
   extern void nx_load_mark(int);
   nx_load_mark(-1);
   extern void nx_mount_hot(void);
@@ -1512,6 +1512,11 @@ int main(int argc, char *argv[]) {
       debugPrintf("[diag] captured exception samples; further full stack walks disabled\n");
     }
     if (frame > 0) nx_fps_enforce();
+    if(frame>=600){
+      extern int nx_transition_poll(int,uint64_t,int);
+      if(nx_transition_poll(frame,nx_now_ns()/1000000,appletGetFocusState()==AppletFocusState_InFocus))
+        svcSleepThread(1000000);
+    }
     if(frame>120 && frame%90==0){
       extern void nx_target_refresh(so_module*);
       nx_target_refresh(&il2cpp_mod);
