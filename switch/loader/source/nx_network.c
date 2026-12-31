@@ -68,7 +68,7 @@ int bind_fake(int s,const void *a,unsigned l){
 }
 int listen_fake(int s,int b){errno=95;return -1;}
 int accept_fake(int s,void *a,void *l){errno=95;return -1;}
-static int flags(int f){return (f&2?MSG_PEEK:0)|(f&64?MSG_DONTWAIT:0)|(f&256?MSG_WAITALL:0);}
+static int flags(int f){return (f&2?MSG_PEEK:0)|(f&64?MSG_DONTWAIT:0);}
 long send_fake(int s,const void *b,size_t l,int f){long n=send(s,b,l,flags(f));int e=errno;record_io(0,n,e);
  static int count;
  if(n>=0 && __atomic_fetch_add(&count,1,__ATOMIC_RELAXED)<24)
@@ -133,6 +133,7 @@ int getaddrinfo_fake(const char *node,const char *svc,const void *hints,void **r
  struct addrinfo hint={.ai_family=AF_INET},*list=NULL;
  if(h){if(h->ai_family && h->ai_family!=2)return -6;
  hint.ai_socktype=h->ai_socktype;hint.ai_protocol=h->ai_protocol;hint.ai_flags=h->ai_flags&7;}
+ debugPrintf("[net] DNS begin\n");
  int rc=getaddrinfo(node,svc,&hint,&list);
  const char *domain=node?strchr(node,'.'):NULL;
  if(domain && strlen(domain)<64 && strspn(domain,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")==strlen(domain))
@@ -158,7 +159,7 @@ int getnameinfo_fake(const void *a,unsigned al,char *h,unsigned hl,char *s,unsig
 int poll_fake(void *fds,unsigned long n,int ms){return result(poll(fds,n,ms));}
 int select_fake(int n,void *r,void *w,void *e,void *t){return result(select(n,r,w,e,t));}
 int nx_fcntl(int fd,int cmd,...){
- if(cmd==3){int flags=fcntl(fd,F_GETFL);return flags<0?result(-1):((flags&O_NONBLOCK)?2048:0);}
+ if(cmd==3)return (fcntl(fd,F_GETFL)&O_NONBLOCK)?2048:0;
  if(cmd!=4)return 0;
  va_list ap;va_start(ap,cmd);int f=va_arg(ap,int);va_end(ap);
  return result(fcntl(fd,F_SETFL,(f&2048)?O_NONBLOCK:0));

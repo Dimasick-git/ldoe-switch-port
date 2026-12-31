@@ -92,7 +92,7 @@ void nx_scene_probe(so_module *mod,int frame){
    }
   }
  }
- if(frame>7200)return; /* No full object walks in gameplay. */
+ if(frame>7200 && frame%3600)return; /* No full object walks in gameplay. */
  BIND(class_get_fields,void*,(void*,void**));
  BIND(field_get_name,const char*,(void*));
  BIND(field_get_type,void*,(void*));

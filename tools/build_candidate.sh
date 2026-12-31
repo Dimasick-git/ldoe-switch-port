@@ -7,6 +7,8 @@ make -j3 -C switch/loader
 mkdir -p candidate/switch/ldoe
 cp switch/loader/ldoe_nx.nro candidate/switch/ldoe/ldoe-candidate.nro
 cp switch/setup/ldoe-setup.nro candidate/switch/
+mkdir -p candidate/tools
+cp tools/prepare_cache.py tools/ldoe-levels.tsv candidate/tools/
 cp docs/ldoe-oled-ru.md candidate/README-RU.md
 cp switch/loader/LICENSE.md candidate/
 cp third_party/mesa-nx/license.html candidate/MESA.html

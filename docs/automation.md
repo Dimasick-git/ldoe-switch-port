@@ -1,7 +1,7 @@
-# Official APK update automation
+# Проверка обновлений
 
-The `Watch official APK` GitHub Actions workflow runs daily at 06:23 UTC and can also be started manually from **Actions → Watch official APK → Run workflow**. It probes the official KEFIR download link with a one-byte HTTP `Range` request, because the redirect service rejects `HEAD`. That obtains the archive's ETag, total byte count, modification date, content type, and final host without downloading the full APK.
+Каждый день в 06:23 UTC Watch official APK сравнивает метаданные загрузки KEFIR с state/official-apk.json. Для повторного прогона без смены версии выберите Run workflow и verify.
 
-When the fingerprint changes, the workflow immediately downloads the new APK from KEFIR with the resumable range downloader `tools/download_official_apk.py`, validates the ZIP, and runs `tools/inspect_apk.py`, and uploads only the JSON inspection report as a 30-day workflow artifact. It records the new fingerprint in `state/official-apk.json`. It does not create GitHub issues, and it never uploads the APK itself to the repository or as an Actions artifact.
+При изменении версии Actions скачивает APK во временную рабочую область, проверяет ZIP, сохраняет JSON-отчёт, собирает два NRO и сверяет импортируемые символы ARM64 с таблицами загрузчика. Файл игры не входит в артефакты. Новая контрольная сумма блокирует выдачу кандидата, пока разработчик не проверит совместимость, расположение ресурсов и установщик. Состояние наблюдения обновляется после успешного отчёта даже при несовместимости. Для повторной проверки используйте verify.
 
-**The workflow does not build an NRO yet.** There is no game-specific LDoE wrapper/build target in this repository, so producing an NRO now would be fake. Once that implementation exists and has a working build, the update job can be extended to build a candidate NRO. A changed APK still needs compatibility validation and real Switch 1 testing before a stable release is claimed.
+CI на main запускает тесты и сборку без APK. Артефакт хранится 14 дней. Ежедневная проверка не публикует релизы автоматически. Проверка на Switch обязательна перед пометкой стабильной версии.

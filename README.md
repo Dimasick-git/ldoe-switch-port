@@ -1,28 +1,24 @@
-# LDoE Horizon Port
+# LDOE NX для Nintendo Switch
 
-> Feasibility and porting workspace for running a user-supplied, official Android build of **Last Day on Earth: Survival** as a Nintendo Switch homebrew application.
+[Инструкция на русском](docs/ldoe-oled-ru.md) · [Релизы](https://github.com/Dimasick-git/ldoe-switch-port/releases) · [Проверка обновлений](docs/automation.md)
 
-**Status:** Diagnostic NRO boot on Switch hardware is confirmed by the user. The probe now checks for the APK at `sdmc:/LDOE/.apk`; it still does **not** launch the game. Android/Unity compatibility remains unimplemented.
+Экспериментальный загрузчик официальной ARM64-сборки Last Day on Earth 1.55.2 (5000024) для Atmosphère. Установщик проверяет ваш APK и готовит ресурсы на карте. Игра и личные данные в репозиторий не входят.
 
-[![CI](https://github.com/Dimasick-git/ldoe-switch-port/actions/workflows/ci.yml/badge.svg)](https://github.com/Dimasick-git/ldoe-switch-port/actions/workflows/ci.yml)
+На OLED проверены выход на карту, бой, сенсор и Joy-Con, звук, Google Web через совместимый HOME и сохранение выбранного персонажа. Остаются проблемы с переходами и сетью. Время загрузки и стабильные 60 FPS не гарантируются.
 
-## Project scope
+## Сборка
 
-This is a game-specific Android-native wrapper investigation for **Switch 1 / Horizon**. It is not an Android emulator or universal APK-to-NRO converter. The current `switch/probe` target tests NRO startup and checks that an APK-shaped ZIP file is present at the configured SD path; it does not parse the APK, load its libraries, or run the game.
+Используйте devkitA64 и пакеты из [скрипта сборки](tools/build_candidate.sh). Распакуйте mesa-nx-gm20b.zip из [зависимостей](https://github.com/Dimasick-git/ldoe-switch-port/releases/tag/mesa-nx-gm20b-1) в third_party/mesa-nx. Контрольная сумма закреплена в [.github/actions/candidate/action.yml](.github/actions/candidate/action.yml). Для своей иконки положите JPEG 256×256 в switch/loader/icon.jpg. Без него используется стандартный значок libnx.
 
-The official [KEFIR game page](https://kefirgames.com/games/last-day-on-earth) links to the APK download and update notes. The current official APK was downloaded and passed archive integrity checks; its Unity IL2CPP and Android dependency inventory is recorded in [the APK analysis](docs/apk-analysis.md).
-
-## Repository layout
-
-```text
-docs/                     feasibility, architecture, roadmap, automation, porting notes
-tools/                    APK inspector, ELF scanner, SD staging, fingerprint checker, downloader
-tests/                    offline tests for project tools
-.github/workflows/        CI, APK watcher, diagnostic NRO build
-switch/probe/             diagnostic libnx NRO; does not load the game
-state/                    last observed official APK metadata
-Makefile                  local test, check, inspect, native analysis, SD staging, and download commands
+```sh
+make -C switch/setup
+make -C switch/loader
+python -m unittest discover -s tests
 ```
+
+## Диагностика
+
+Каталог switch/probe содержит отдельный ранний тестовый NRO. Для игры используйте switch/loader.
 
 ## Inspect an APK
 
