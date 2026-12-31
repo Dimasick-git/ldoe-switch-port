@@ -5,7 +5,7 @@ dkp-pacman -S --needed --noconfirm switch-mesa switch-sdl2 switch-libpng switch-
 make -j3 -C switch/setup
 make -j3 -C switch/loader
 mkdir -p candidate/switch/ldoe
-cp switch/loader/ldoe_nx.nro candidate/switch/ldoe/ldoe-candidate.nro
+cp switch/loader/ldoe_nx.nro candidate/switch/ldoe/ldoe.nro
 cp switch/setup/ldoe-setup.nro candidate/switch/
 mkdir -p candidate/tools
 cp tools/prepare_cache.py tools/ldoe-levels.tsv candidate/tools/

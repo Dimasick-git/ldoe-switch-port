@@ -32,7 +32,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$TAG" =~ ^r[0-9]+$ ]]
-          gh release download "$TAG" -p "ldoe-nx-$TAG-experimental.zip"
+          if (( 10#${TAG#r} >= 58 )); then
+            gh release download "$TAG" -p ldoe.nro -p ldoe-setup.nro
+          else
+            gh release download "$TAG" -p "ldoe-nx-$TAG-experimental.zip"
+          fi
           gh api "repos/$GITHUB_REPOSITORY/contents/tools/prepare_cache.py?ref=$TAG" --jq .content | base64 -d > pinned.txt
       - name: Download official KEFIR package
         run: python tools/download_official_apk.py --output LDOE.apk --workers 8
