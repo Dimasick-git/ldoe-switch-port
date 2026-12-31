@@ -1,0 +1,12 @@
+{
+  "libenet.so": "4210132dd45b20af0953abd472f0ca133e134941e6c4ace2d7382a7df9d9252a",
+  "libFirebaseCppAnalytics.so": "9497e620410ddde6f60f125abf46871be926a381e13b117aaf15be5d61cafeb9",
+  "libFirebaseCppApp-13_17_0.so": "3ac1bf9e8cc819f62a5aa0ad5ba78b025c9bf0417b8325fa879ce0b811f575ca",
+  "libFirebaseCppAuth.so": "d7264c65b9cfc1986da44491ae0045723e703d94297e8abf4da022229721e94c",
+  "libFirebaseCppCrashlytics.so": "9a230440966c5250d4d44ddfe9bdd38587650a595c5a5a913347e1ccafd338fc",
+  "libFirebaseCppDatabase.so": "dcfb9e628aca59f8423e4665d429d2205833947fea242ce3f85ef0a97395fdd9",
+  "libFirebaseCppMessaging.so": "33a21f123c44d83c8a3b95d75dfe4a913e408f7c859ec967cd62af6a365d6be8",
+  "libil2cpp.so": "38e14326a8b9492132d1c83dea22d87a57f9c9a4b1e3811fae2ea60ea7a39769",
+  "libmain.so": "98f5724e542f7a69638c1978a55aecefe66253e72d508731be490797da2462f7",
+  "libunity.so": "9360f2eea6bca979232e0bd767659f0777e9ee2aaecac3fbd9d399e37f9eaf41"
+}

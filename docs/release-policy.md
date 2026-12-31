@@ -2,7 +2,7 @@
 
 A new APK is a new compatibility target, not a guaranteed new NRO build. The wrapper may depend on specific native symbols, JNI behavior, asset layout, or engine ABI; an upstream update can change any of these.
 
-Once a tested port exists, the intended update workflow is:
+Update workflow for the experimental loader:
 
 1. Detect a new official version from KEFIR's releases page or APK metadata.
 2. Download the official package in a controlled CI run without committing it.
@@ -11,4 +11,4 @@ Once a tested port exists, the intended update workflow is:
 5. Build and run automated host-side checks; publish a candidate artifact only after successful checks.
 6. Require real Switch 1 smoke testing before marking a release stable.
 
-This repository does not yet contain the game-specific wrapper or a runnable NRO. The update workflow is therefore documented but intentionally not enabled; an automated job cannot create the missing compatibility implementation.
+See [automation](automation.md) for candidate checks. Hardware validation remains required before promoting a prerelease.
