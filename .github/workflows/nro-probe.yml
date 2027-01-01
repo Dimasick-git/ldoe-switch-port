@@ -18,11 +18,11 @@ jobs:
       image: devkitpro/devkita64:latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Build diagnostic NRO
         run: make -C switch/probe
       - name: Upload diagnostic NRO (not a game release)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ldoe-switch-probe-${{ github.run_id }}
           path: switch/probe/ldoe-switch-probe.nro
