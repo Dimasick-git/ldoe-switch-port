@@ -13,6 +13,14 @@
 | Запуск | hbmenu в режиме приложения с полной памятью |
 | Подключение | Требуется интернет |
 
+## На Nintendo Switch OLED
+
+| Карта мира | Выбор персонажа |
+| :---: | :---: |
+| [![Карта мира и вход в локацию «Дом»](docs/screenshots/world-map.jpg)](docs/screenshots/world-map.jpg) | [![Персонажи «Дома» и «Кратера»](docs/screenshots/survivors.jpg)](docs/screenshots/survivors.jpg) |
+
+Оба снимка сделаны на консоли в разрешении 1280 × 720. Нажмите на изображение, чтобы открыть оригинал.
+
 ## Первая установка
 
 1. Скачайте **ldoe.zip** и распакуйте его в корень microSD. В архив уже входят оба NRO и APK.
@@ -59,6 +67,19 @@
 - **Частота кадров.** В настройках игры можно выбрать 60 FPS. Фактическая частота зависит от сцены. Если при запуске игра возвращается к 30 FPS, см. [настройку запуска](docs/ldoe-oled-ru.md#частота-кадров).
 - **Вход в аккаунт.** Для Kefir ID → Google Web нужен совместимый HOME с резервированием памяти для браузера. На OLED после перезапуска сохранились персонаж и задания. Google Play Services в загрузчик не входят.
 - **Переходы.** Иногда загрузка останавливается при полной полосе. В отчёте укажите модель консоли, версию загрузчика и обе локации. [Какие строки журнала приложить](docs/ldoe-oled-ru.md#ограничения).
+
+<details>
+<summary>Об игре · иллюстрации KEFIR</summary>
+
+<p align="center">
+  <img width="28%" src="https://kefirgames.com/_next/static/media/1.3a2f168d.jpg" alt="Убежище">
+  <img width="28%" src="https://kefirgames.com/_next/static/media/3.94c114aa.jpg" alt="Выжившие">
+  <img width="28%" src="https://kefirgames.com/_next/static/media/7.5f246355.jpg" alt="Заражённый">
+</p>
+
+[Официальные материалы Last Day on Earth: Survival](https://kefirgames.com/games/last-day-on-earth) · KEFIR
+
+</details>
 
 <details>
 <summary>Сборка из исходников</summary>
