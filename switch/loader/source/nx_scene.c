@@ -1,4 +1,4 @@
-/* Read-only diagnostics via Unity's managed APIs, never dump account fields. */
+/* Scene management via Unity's managed APIs, never dump account fields. */
 #include "so_util.h"
 #include <stdint.h>
 #include <stddef.h>
@@ -6,7 +6,10 @@
 #include <stdio.h>
 extern int debugPrintf(const char*,...);
 #define BIND(name,type,args) type (*name)args=(void*)so_try_find_addr_rx(mod,"il2cpp_"#name);if(!name)return
-/* Observe only. Settings can be changed by the player in any scene. */
+/* Apply an explicit startup preference once, then respect in-game changes. */
+static int scene_loading, scene_ready;
+static void *set_fps;
+#include "nx_loading.h"
 extern void nxb_fps_request(int);
 extern int nx_salty_fps_limit(void);
 void nx_observe_fps(so_module *mod){
@@ -30,6 +33,9 @@ void nx_observe_fps(so_module *mod){
      const char *names[]={"get_targetFrameRate","get_vSyncCount","get_renderFrameInterval"};
      for(int j=0;j<3;j++){
        void *c=class_from_name(img,j==2?"UnityEngine.Rendering":"UnityEngine",classes[j]);
+       if(c && j==0){
+         set_fps=class_get_method_from_name(c,"set_targetFrameRate",1);
+       }
        if(c)getter[j]=class_get_method_from_name(c,names[j],0);
      }
      bound=1;break;
@@ -41,6 +47,23 @@ void nx_observe_fps(so_module *mod){
    if(!getter[i])continue;
    void *ex=NULL,*v=runtime_invoke(getter[i],NULL,NULL,&ex);
    if(!ex && v)now[i]=*(int*)object_unbox(v);
+ }
+ if(scene_ready && !scene_loading && now[0]>0 && set_fps){
+   void *setter=set_fps;
+   set_fps=NULL;
+   FILE *fp=fopen("sdmc:/switch/ldoe/target-fps.txt","rb");
+   int target=0;
+   if(fp){
+     int a=fgetc(fp), b=fgetc(fp), c=fgetc(fp);
+     while(c==' ' || c==9 || c==10 || c==13)c=fgetc(fp);
+     if(a=='6' && b=='0' && c==EOF && !ferror(fp))target=60;
+     fclose(fp);
+   }
+   if(target==60 && now[0]==30 && now[3]==0){
+     void *args[]={&target},*ex=NULL;
+     runtime_invoke(setter,NULL,args,&ex);
+     debugPrintf("[fps] startup request=60 exception=%d\n",ex!=NULL);
+   }
  }
  if(now[0]!=-999)nxb_fps_request(now[0]);
  if(memcmp(now,prev,sizeof now)){
@@ -69,6 +92,12 @@ int nx_transition_poll(int frame,uint64_t ms,int focused){
    uint64_t began=transition.start;
    int mode=nx_transition_update(&transition,request!=NULL,ms);
    int next=!!(mode&NX_ASSIST);
+   if(focused && (mode&NX_END))scene_ready=1;
+   int active=transition.active && ms-transition.start<45000;
+   if(active!=scene_loading){
+     scene_loading=active;
+     nxb_loading(active);
+   }
    if(next || assisting)nx_transition_priority(next);
    assisting=next;
    if(mode&(NX_BEGIN|NX_END|NX_REPORT)){

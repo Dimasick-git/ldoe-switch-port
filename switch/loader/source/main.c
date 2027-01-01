@@ -809,9 +809,7 @@ extern uint32_t g_port_exceptions;
 static uint32_t g_trace_exception_base;
 static int g_trace_exception_active;
 
-/* Default 60 FPS; explicit PC rates and None are preserved. Read FPSLocker into this same
- * limiter instead of sleeping independently on the render thread. */
-/* Mirror the game's choice for presentation. Never write it back to Unity. */
+/* Mirror the current Unity target for presentation. */
 static int g_fps_target;
 int nx_fps_target(void) { return __atomic_load_n(&g_fps_target,__ATOMIC_RELAXED); }
 void nxb_fps_request(int requested) {
@@ -926,7 +924,7 @@ int main(int argc, char *argv[]) {
   netConfig.sb_efficiency=8;
   Result netResult=socketInitialize(&netConfig);
   debugPrintf("[network] socket init=%08x UDP tx=64 KiB rx=128 KiB buffers=8\n",netResult);
-  debugPrintf("[boot] === ldoe_nx r58 (Last Day on Earth 1.55.2, Unity 6000.3.29f1, IL2CPP/GLES) ===\n");
+  debugPrintf("[boot] === ldoe_nx r62 (Last Day on Earth 1.55.2, Unity 6000.3.29f1, IL2CPP/GLES) ===\n");
   extern void nx_load_mark(int);
   nx_load_mark(-1);
   extern void nx_mount_hot(void);

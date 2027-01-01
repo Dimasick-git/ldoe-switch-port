@@ -241,6 +241,7 @@ void nx_frame_present(void *nwindow) {
   /* лимит выше частоты экрана (или без лимита) -- развёртку не ждём;
    * при лимите 60 и ниже -- адаптивно, чтобы 60 шли ровно */
   else if (nx_fps_target() <= 0 || nx_fps_target() > 60) want = 0;
+  else if (nx_fps_target() == 60) want = 1; /* avoid falling back to half rate after loading */
   else if (g_present_mode == 0) want = g_present_ema < 16.9 ? 1 : 0;
   else want = g_present_ema > 17.4 ? 0 : 1;
   if (want != g_present_mode || nw->swap_interval != (u32)want) {

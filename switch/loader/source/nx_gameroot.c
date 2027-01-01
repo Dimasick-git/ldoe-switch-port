@@ -27,7 +27,7 @@ static void derive_from_root(void) {
   const char *unix_part = (colon && colon[1] == '/') ? colon + 1 : g_root;
   snprintf(g_root_unix, sizeof g_root_unix, "%s", unix_part);
 
-  snprintf(g_log, sizeof g_log, "%s/debug-r58.log", g_root);
+  snprintf(g_log, sizeof g_log, "%s/debug-r62.log", g_root);
   snprintf(g_apk, sizeof g_apk, "%s/base.apk", g_root_unix);
 }
 
